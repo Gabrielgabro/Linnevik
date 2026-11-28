@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import OrderActions from '@/components/admin/OrderActions';
@@ -93,7 +94,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             )}
           </dd>
         </dl>
-        {(order.taxIdValue || order.billingAddress) && (
+        {(order.taxIdValue || order.billingAddress || order.shippingAddress) && (
           <dl className="ml-auto mt-4 grid max-w-sm grid-cols-2 gap-2 text-sm">
             {order.taxIdValue && (
               <>
@@ -108,22 +109,25 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 </dd>
               </>
             )}
-            {order.billingAddress && (
-              <>
-                <dt>Fakturaadress</dt>
-                <dd className="text-right">
-                  {[
-                    order.billingAddress.line1,
-                    order.billingAddress.line2,
-                    [order.billingAddress.postal_code, order.billingAddress.city]
-                      .filter(Boolean)
-                      .join(' '),
-                    order.billingAddress.country,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
-                </dd>
-              </>
+            {/* Leveransadressen kan vara en annan än fakturaadressen (§7.5),
+                och det är den varorna ska till. */}
+            {([['Fakturaadress', order.billingAddress], ['Leveransadress', order.shippingAddress]] as const).map(
+              ([label, address]) =>
+                address && (
+                  <Fragment key={label}>
+                    <dt>{label}</dt>
+                    <dd className="text-right">
+                      {[
+                        address.line1,
+                        address.line2,
+                        [address.postal_code, address.city].filter(Boolean).join(' '),
+                        address.country,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </dd>
+                  </Fragment>
+                )
             )}
           </dl>
         )}

@@ -35,6 +35,7 @@ import { isSwedishSoleTrader } from '@/lib/companyRegistration';
 import { checkRateLimit, clientIp } from '@/lib/rateLimit';
 import {
   INVOICE_COUNTRY,
+  addressIsComplete,
   normalizeAddress,
   resolveCompanyProfile,
   type CompanyProfileGap,
@@ -87,6 +88,8 @@ type InvoiceBody = {
   profile?: {
     companyName?: unknown;
     address?: AddressInput;
+    /** Leveransadressen, när den är en annan än fakturaadressen (§7.5). */
+    shippingAddress?: AddressInput;
     /** "Er referens" och köparens eget inköpsordernummer/kostnadsställe. */
     reference?: unknown;
     purchaseOrder?: unknown;
@@ -233,6 +236,24 @@ function resolveProfile(body: InvoiceBody, account: InvoiceAccountData): Invoice
   return resolved.profile;
 }
 
+/**
+ * En egen leveransadress (§7.5), eller `null`: då levereras ordern till
+ * fakturaadressen. En halvt ifylld adress avvisas. Varorna ska inte gå till
+ * en adress som saknar postnummer, och inte heller tyst till fakturaadressen.
+ */
+function resolveShippingAddress(body: InvoiceBody): PostalAddress | null {
+  const supplied = normalizeAddress(body.profile?.shippingAddress);
+  if (!supplied) return null;
+  if (!addressIsComplete(supplied) || supplied.country !== ALLOWED_COUNTRY) {
+    throw new InvoiceError(
+      'SHIPPING_ADDRESS_INCOMPLETE',
+      'Leveransadressen behöver gatuadress, postnummer och ort i Sverige.',
+      400
+    );
+  }
+  return supplied;
+}
+
 export async function POST(request: NextRequest) {
   if (!ownedCommerceEnabled()) {
     return fail('NOT_CONFIGURED', 'Invoice checkout is not configured.', 503);
@@ -293,6 +314,7 @@ export async function POST(request: NextRequest) {
     });
 
     const profile = resolveProfile(body, account);
+    const shippingAddress = resolveShippingAddress(body) ?? profile.address;
     const buyer = buyerSnapshot({
       companyName: profile.companyName,
       organizationNumber: profile.organizationNumber,
@@ -345,7 +367,7 @@ export async function POST(request: NextRequest) {
       subtotalMinor, discountMinor: discount?.amountMinor, currency: priced[0].currency,
       countryCode: ALLOWED_COUNTRY, freeShipping: discount?.freeShipping,
     });
-    if (!shipping) throw new Error('No shipping rule supports this order.');
+    if (!shipping) throw new InvoiceError('SHIPPING_UNAVAILABLE', 'Ingen fraktregel passar ordern.', 409);
     const orderId = await createPendingOrder(priced, locale, { id: ownedCart.id, version: ownedCart.version }, {
       paymentMethod: 'invoice',
       discount: discount ? { id: discount.id, code: discount.code, amountMinor: discount.amountMinor } : null,
@@ -369,7 +391,7 @@ export async function POST(request: NextRequest) {
 
     await setPendingOrderCustomerDetails({
       orderId, customerId: account.id, clientId: account.clientId, email: profile.email, customerName: profile.companyName,
-      shippingAddress: profile.address, billingAddress: profile.address, taxId: profile.organizationNumber,
+      shippingAddress, billingAddress: profile.address, taxId: profile.organizationNumber,
     });
 
     const invoice = await issueInvoiceForOrder({ orderId, buyer, dueDays: INVOICE_DUE_DAYS, actor: `webbkonto:${account.id}` });

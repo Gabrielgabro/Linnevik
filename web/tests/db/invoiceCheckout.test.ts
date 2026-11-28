@@ -71,8 +71,11 @@ beforeAll(async () => {
   await getDb().update(clients).set({ invoiceEmail: 'faktura@kassahotellet.test' }).where(eq(clients.id, clientId));
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   sent.length = 0;
+  // Ett webbkonto får lägga fem fakturaköp per dygn (§7.7). Filen har fler
+  // tester än så på samma konto, så räknaren nollas mellan dem.
+  await getDb().execute(sql`delete from rate_limits where bucket like 'invoice_account:%'`);
 });
 
 async function checkout(body: Record<string, unknown>) {
@@ -108,6 +111,28 @@ describe('fakturakassan', () => {
 
     // Fakturamejlet går till företagets fakturabrevlåda (§13.1).
     expect(sent.map(message => message.to)).toEqual(['faktura@kassahotellet.test']);
+  });
+
+  it('levererar till en egen leveransadress när köparen anger en (§7.5)', async () => {
+    const cart = await createOwnedCart();
+    await setOwnedCartItem(cart.id, variantId, 1);
+    const response = await checkout({
+      cartId: cart.id,
+      profile: { shippingAddress: { line1: 'Lagervägen 9', line2: 'Port 2', postalCode: '43137', city: 'Mölndal' } },
+    });
+    expect(response.status).toBe(200);
+    const { invoiceNumber } = await response.json();
+    const [order] = await getDb().select().from(orders).where(eq(orders.stripeSessionId, `faktura_${invoiceNumber}`));
+    expect(order.shippingAddress).toMatchObject({ line1: 'Lagervägen 9', line2: 'Port 2', postal_code: '431 37', city: 'Mölndal', country: 'SE' });
+    expect(order.billingAddress).toMatchObject({ line1: 'Kungsgatan 3', postal_code: '411 19', city: 'Göteborg' });
+  });
+
+  it('avvisar en halvt ifylld leveransadress i stället för att gissa', async () => {
+    const cart = await createOwnedCart();
+    await setOwnedCartItem(cart.id, variantId, 1);
+    const response = await checkout({ cartId: cart.id, profile: { shippingAddress: { line1: 'Lagervägen 9', city: 'Mölndal' } } });
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe('SHIPPING_ADDRESS_INCOMPLETE');
   });
 
   it('ger samma faktura vid ett omsänt anrop, och inget andra mejl', async () => {

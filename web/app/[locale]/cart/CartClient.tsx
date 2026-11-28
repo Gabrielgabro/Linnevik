@@ -362,6 +362,8 @@ export default function CartClient({
                         signInLabel={t.cart.summary.invoiceSignIn}
                         companyLabel={t.cart.summary.invoiceCompany}
                         addressLabel={t.cart.summary.invoiceAddress}
+                        shipElsewhereLabel={t.cart.summary.invoiceShipElsewhere}
+                        shippingAddressLabel={t.cart.summary.invoiceShippingAddress}
                         addressLine2Label={t.cart.summary.invoiceAddressLine2}
                         postalCodeLabel={t.cart.summary.invoicePostalCode}
                         cityLabel={t.cart.summary.invoiceCity}

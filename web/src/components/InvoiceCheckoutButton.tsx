@@ -33,6 +33,9 @@ type Props = {
   signInLabel: string;
   companyLabel: string;
   addressLabel: string;
+  /** Kryssrutan som öppnar en egen leveransadress, och rubriken över den (§7.5). */
+  shipElsewhereLabel: string;
+  shippingAddressLabel: string;
   addressLine2Label: string;
   postalCodeLabel: string;
   cityLabel: string;
@@ -64,8 +67,15 @@ export default function InvoiceCheckoutButton(props: Props) {
     purchaseOrder: '',
   });
 
+  // Leveransadressen är fakturaadressen tills köparen säger något annat (§7.5).
+  const [shipElsewhere, setShipElsewhere] = useState(false);
+  const [shipping, setShipping] = useState({ line1: '', line2: '', city: '', postalCode: '' });
+
   function change(field: keyof typeof profile, value: string) {
     setProfile(current => ({ ...current, [field]: value }));
+  }
+  function changeShipping(field: keyof typeof shipping, value: string) {
+    setShipping(current => ({ ...current, [field]: value }));
   }
 
   async function createInvoice() {
@@ -84,6 +94,7 @@ export default function InvoiceCheckoutButton(props: Props) {
             address: {
               line1: profile.line1, line2: profile.line2, city: profile.city, postalCode: profile.postalCode,
             },
+            ...(shipElsewhere ? { shippingAddress: shipping } : {}),
             reference: profile.reference,
             purchaseOrder: profile.purchaseOrder,
           },
@@ -151,6 +162,32 @@ export default function InvoiceCheckoutButton(props: Props) {
               <input value={profile.city} onChange={event => change('city', event.target.value)} autoComplete="address-level2" className="mt-1 w-full rounded border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-600" />
             </label>
           </div>
+          <label className="flex items-center gap-2 text-sm text-secondary">
+            <input type="checkbox" checked={shipElsewhere} onChange={event => setShipElsewhere(event.target.checked)} />
+            {props.shipElsewhereLabel}
+          </label>
+          {shipElsewhere && (
+            <fieldset className="space-y-3 border-l-2 border-gray-200 pl-3 dark:border-gray-700">
+              <label className="block text-sm text-secondary">
+                {props.shippingAddressLabel}
+                <input value={shipping.line1} onChange={event => changeShipping('line1', event.target.value)} autoComplete="shipping street-address" className="mt-1 w-full rounded border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-600" />
+              </label>
+              <label className="block text-sm text-secondary">
+                {props.addressLine2Label}
+                <input value={shipping.line2} onChange={event => changeShipping('line2', event.target.value)} autoComplete="shipping address-line2" className="mt-1 w-full rounded border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-600" />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm text-secondary">
+                  {props.postalCodeLabel}
+                  <input value={shipping.postalCode} onChange={event => changeShipping('postalCode', event.target.value)} autoComplete="shipping postal-code" className="mt-1 w-full rounded border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-600" />
+                </label>
+                <label className="text-sm text-secondary">
+                  {props.cityLabel}
+                  <input value={shipping.city} onChange={event => changeShipping('city', event.target.value)} autoComplete="shipping address-level2" className="mt-1 w-full rounded border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-600" />
+                </label>
+              </div>
+            </fieldset>
+          )}
           {/* Er referens är det köparens ekonomiavdelning sorterar fakturan
               på. Inköpsordernumret är frivilligt och hamnar i samma fält på
               fakturan — Stripe tar bara fyra egna fält. */}
