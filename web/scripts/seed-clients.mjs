@@ -32,12 +32,20 @@ const sql = neon(process.env.DATABASE_URL);
 
 let added = 0;
 for (const client of clientSeed) {
+  // Anteckningen blir en kommentar på företaget, inte clients.notes: den
+  // kolumnen läses inte längre (A31) och tas bort.
   const rows = await sql`
-    insert into clients (customer_no, name, reminder_fee, name_truncated, notes)
-    values (${client.customerNo}, ${client.name}, ${client.reminderFee},
-            ${client.nameTruncated}, ${client.notes})
-    on conflict (customer_no) do nothing
-    returning id`;
+    with inserted as (
+      insert into clients (customer_no, name, reminder_fee, name_truncated)
+      values (${client.customerNo}, ${client.name}, ${client.reminderFee}, ${client.nameTruncated})
+      on conflict (customer_no) do nothing
+      returning id
+    ), comment as (
+      insert into admin_comments (subject, subject_id, author, body)
+      select 'client', id, 'Kundregistret (import)', left(btrim(${client.notes ?? ''}), 5000)
+      from inserted where length(btrim(${client.notes ?? ''})) > 0
+    )
+    select id from inserted`;
   if (rows.length) added++;
 }
 
