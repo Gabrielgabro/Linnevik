@@ -12,8 +12,8 @@ export default async function CommercePage() {
         kicker={`${discounts.length} rabattkoder · ${shippingRules.length} fraktregler`}
         title="Rabattkoder och frakt"
         accent={accentFor('/admin/commerce')}
-        description="Rabattkoder och fraktregler som prissätts och fryses i den egna ordern innan
-          Stripe Checkout öppnas."
+        description="Rabattkoder och fraktregler gäller i kassan, med kort och med faktura. Beloppet
+          fryses på ordern när kassan öppnas. Manuella fakturor använder inte rabattkoder."
       />
       <CommerceSettings discounts={discounts} shippingRules={shippingRules} />
     </>

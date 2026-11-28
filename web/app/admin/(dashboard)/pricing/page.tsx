@@ -42,8 +42,9 @@ export default async function PricingPage() {
         kicker="Endast MTO-produkter"
         title="Mängdrabatt"
         accent={accentFor('/admin/pricing')}
-        description="Underlag för att bestämma hur rabatten ska trappas, och inställningen kassan
-          sedan debiterar efter. Gäller alltid bara MTO-taggade produkter — lagerförda varor
+        description="Underlag för att bestämma hur rabatten ska trappas. Rabatten syns som
+          prisuppskattning på produktsidan och används på manuella fakturor; webbshoppens kassa ger
+          ingen mängdrabatt (§4.7). Gäller alltid bara MTO-taggade produkter — lagerförda varor
           påverkas aldrig härifrån. Listpriserna i katalogen är ännu platshållare, så marginalerna
           i modellen är riktmärken tills priserna är satta."
       />
