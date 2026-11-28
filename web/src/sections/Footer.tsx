@@ -4,7 +4,6 @@ import { Suspense } from 'react';
 import { LocaleLink } from "@/components/LocaleLink";
 import Image from "next/image";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
-import CurrencySelector from "@/components/CurrencySelector";
 import { useTranslation } from '@/contexts/LocaleContext';
 import { triggerCookieSettings } from "@/hooks/useCookieConsent";
 
@@ -48,8 +47,6 @@ export default function Footer() {
                     <Suspense fallback={<div className="w-24 h-6" />}>
                         <LanguageSwitcher variant="footer" />
                     </Suspense>
-                    <span className="text-secondary">•</span>
-                    <CurrencySelector variant="footer" />
                 </div>
 
                 {/* Copyright and links in one line */}

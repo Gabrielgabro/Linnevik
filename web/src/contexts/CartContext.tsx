@@ -48,7 +48,6 @@ type CartContextType = {
     updateItem: (lineId: string, quantity: number) => Promise<void>;
     removeItem: (lineId: string) => Promise<void>;
     refreshCart: () => Promise<void>;
-    updateCartCountry: (country: string) => Promise<void>;
 };
 
 /**
@@ -394,10 +393,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
             'Varan kunde inte tas bort.',
         );
 
-    const updateCartCountry = async () => {
-        // Owned commerce is intentionally Sweden/SEK-only.
-    };
-
     return (
         <CartContext.Provider
             value={{
@@ -411,7 +406,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
                 updateItem,
                 removeItem,
                 refreshCart,
-                updateCartCountry,
             }}
         >
             {children}

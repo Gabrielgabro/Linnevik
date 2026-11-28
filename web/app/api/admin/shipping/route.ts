@@ -1,14 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readBody, requireAdmin } from '@/lib/adminRoute';
-import { createShippingRule, listShippingRules } from '@/lib/commerceOperations';
+import { createShippingRule } from '@/lib/commerceOperations';
 import { CommerceInputError, parseShippingInput } from '@/lib/commerceInput';
 import { record } from '@/lib/adminActivity';
-
-export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
-  if ('response' in auth) return auth.response;
-  return NextResponse.json({ shippingRules: await listShippingRules() });
-}
 
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin(request);

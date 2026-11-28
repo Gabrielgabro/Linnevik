@@ -1,14 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readBody, requireAdmin, isUniqueViolation } from '@/lib/adminRoute';
-import { createDiscountCode, listDiscountCodes } from '@/lib/commerceOperations';
+import { createDiscountCode } from '@/lib/commerceOperations';
 import { CommerceInputError, parseDiscountInput } from '@/lib/commerceInput';
 import { record } from '@/lib/adminActivity';
-
-export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
-  if ('response' in auth) return auth.response;
-  return NextResponse.json({ discounts: await listDiscountCodes() });
-}
 
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin(request);

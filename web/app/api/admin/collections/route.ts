@@ -1,16 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { record } from '@/lib/adminActivity';
 import { readBody, requireAdmin, isUniqueViolation } from '@/lib/adminRoute';
-import { assertNoCycle, createCollection, listCollectionsForAdmin } from '@/lib/productsDb';
+import { assertNoCycle, createCollection } from '@/lib/productsDb';
 import { InputError, parseCollectionInput } from '@/lib/productsInput';
 
 export const runtime = 'nodejs';
-
-export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
-  if ('response' in auth) return auth.response;
-  return NextResponse.json({ collections: await listCollectionsForAdmin() });
-}
 
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin(request);

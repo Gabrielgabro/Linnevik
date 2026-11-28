@@ -7,7 +7,6 @@ import { useCart } from '@/contexts/CartContext';
 import { useTranslation } from '@/contexts/LocaleContext';
 import { LocaleLink } from '@/components/LocaleLink';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
-import CurrencySelector from '@/components/CurrencySelector';
 
 const loginUrl = '/login';
 
@@ -103,7 +102,6 @@ export default function Header() {
                         <Suspense fallback={<div className="w-12 h-10" />}>
                             <LanguageSwitcher />
                         </Suspense>
-                        <CurrencySelector />
 
                         <LocaleLink
                             href="/contact"
@@ -207,9 +205,6 @@ export default function Header() {
                             </Suspense>
                         </div>
 
-                        <div className="py-2">
-                            <CurrencySelector variant="footer" />
-                        </div>
 
                         <LocaleLink
                             href="/contact"

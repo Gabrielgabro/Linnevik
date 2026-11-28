@@ -1,18 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { record } from '@/lib/adminActivity';
 import { isUniqueViolation, readBody, requireAdmin } from '@/lib/adminRoute';
-import { listClients } from '@/lib/clientsDb';
 import { InputError, parseClientInput } from '@/lib/clientsInput';
 import { getDb } from '@/lib/db';
 import { clients } from '@/lib/db/schema';
 
 export const runtime = 'nodejs';
-
-export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
-  if ('response' in auth) return auth.response;
-  return NextResponse.json({ clients: await listClients() });
-}
 
 /** Lägg till en kund. Kundnumret måste vara ledigt. */
 export async function POST(request: NextRequest) {

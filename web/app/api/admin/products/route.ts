@@ -1,16 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { record } from '@/lib/adminActivity';
 import { readBody, requireAdmin, isUniqueViolation } from '@/lib/adminRoute';
-import { createProduct, listProductsForAdmin } from '@/lib/productsDb';
+import { createProduct } from '@/lib/productsDb';
 import { InputError, parseProductInput } from '@/lib/productsInput';
 
 export const runtime = 'nodejs';
-
-export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
-  if ('response' in auth) return auth.response;
-  return NextResponse.json({ products: await listProductsForAdmin() });
-}
 
 /**
  * Skapa en produkt. Ingen Shopify inblandad — det är hela poängen: en produkt
