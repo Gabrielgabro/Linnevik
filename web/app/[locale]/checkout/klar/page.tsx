@@ -1,6 +1,8 @@
 /**
  * Kvittosidan efter en genomförd betalning.
  *
+ * En fakturaorder visas bara för företagets inloggade webbkonton.
+ *
  * Ordern läses ur vår databas, inte ur Stripe. Statusen sätts av webhooken —
  * den här sidan bekräftar bara, den beslutar ingenting. En kund som stänger
  * fliken innan sidan laddats har ändå en betald order.
@@ -13,6 +15,7 @@ import { getOrderBySession } from '@/lib/ordersDb';
 import { normalizeLocale, getTranslations } from '@/lib/i18n';
 import { invoicePaymentDetailsOrNull, ocrForOrder } from '@/lib/invoicePayment';
 import { checkoutCompleteState } from '@/lib/checkoutComplete';
+import { currentCustomerMaySeeOrder } from '@/lib/customerAccount';
 import RefreshWhilePending from './RefreshWhilePending';
 
 type Props = {
@@ -45,6 +48,13 @@ export default async function CheckoutCompletePage({ params, searchParams }: Pro
 
     const order = await getOrderBySession(sessionId);
     if (!order) notFound();
+    // En kortorders referens är Stripes sessions-id, som ingen kan gissa. En
+    // fakturaorders referens är fakturanumret (`faktura_12`), och numren är en
+    // obruten serie (§9.5): utan kontrollen gick varje fakturaorder att läsa
+    // genom att räkna uppåt. Den som köper på faktura är alltid inloggad
+    // (§7.1), så sidan visas bara för företagets egna webbkonton. Någon annans
+    // order svarar som en okänd.
+    if (order.paymentMethod === 'invoice' && !(await currentCustomerMaySeeOrder(order))) notFound();
 
     // Betalningens läge, inte orderns: en betald order med lagerundantag
     // eller tvist är betald för kunden (§6.4).

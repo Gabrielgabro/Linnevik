@@ -875,6 +875,8 @@ export const customerLoginTokens = pgTable(
     userAgent: text('user_agent'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    // Hashen av slumptalet från webbläsaren som löste in länken (0053).
+    consumedBy: text('consumed_by'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   table => [

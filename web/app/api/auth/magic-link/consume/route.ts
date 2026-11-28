@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'invalid' }, { status: 400 });
   }
 
-  const result = await claimMagicLinkToken(token);
+  const result = await claimMagicLinkToken(token, typeof body?.nonce === 'string' ? body.nonce : null);
   if (result.status !== 'ok') {
     return NextResponse.json({ error: result.status }, { status: 400 });
   }

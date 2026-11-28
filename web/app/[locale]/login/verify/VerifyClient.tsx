@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Button from '@/components/Button';
 import { LocaleLink } from '@/components/LocaleLink';
@@ -12,17 +12,23 @@ export default function VerifyClient({ token }: { token: string | null }) {
     const router = useRouter();
     const { t, locale } = useTranslation();
     const [status, setStatus] = useState<Status>(token ? 'idle' : 'invalid');
+    // Webbläsarens eget slumptal. Ett omsänt anrop härifrån bär samma tal och
+    // får samma session; en annan webbläsare med samma länk har det inte
+    // (lib/magicLink.ts, §12.1).
+    const nonce = useRef<string | null>(null);
 
     // Ett riktigt klick — inte sidladdningen — är det som får lov att lösa in
     // token. Se page.tsx och lib/magicLink.ts för varför.
     const confirm = async () => {
         if (!token) return;
         setStatus('confirming');
+        nonce.current ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
+            byte.toString(16).padStart(2, '0')).join('');
         try {
             const response = await fetch('/api/auth/magic-link/consume', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ token }),
+                body: JSON.stringify({ token, nonce: nonce.current }),
             });
             if (response.ok) {
                 setStatus('success');

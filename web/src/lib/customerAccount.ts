@@ -101,6 +101,27 @@ export async function getCurrentCustomerFromCookies(): Promise<CurrentCustomer |
 }
 
 /**
+ * Sant när den inloggade får se ordern: den är hens egen eller företagets.
+ * Samma urval som orderlistan under Mina sidor (`getOwnedCustomerOrders`).
+ */
+export async function currentCustomerMaySeeOrder(order: {
+    customerId: number | null;
+    clientId: number | null;
+}): Promise<boolean> {
+    const session = await getCurrentCustomerFromCookies();
+    if (!session) return false;
+    const customerId = Number(session.id);
+    if (order.customerId === customerId) return true;
+    if (order.clientId === null) return false;
+    const [account] = await getDb()
+        .select({ clientId: customers.clientId })
+        .from(customers)
+        .where(eq(customers.id, customerId))
+        .limit(1);
+    return account?.clientId === order.clientId;
+}
+
+/**
  * Sant när kakan tillhör ett webbkonto som inte är aktivt (§11.9). Sessionen
  * räknar ett sådant konto som utloggat, och kassan såg det därför som en gäst
  * som fick betala med kort (plan.md, H4).

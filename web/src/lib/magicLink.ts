@@ -25,8 +25,10 @@
  * Som ett andra skyddslager är även konsumtionen (claimMagicLinkToken)
  * idempotent inom ett kort fönster: skickas samma POST två gånger — en
  * nätverksretry, ett dubbelklick — ger den andra samma session i stället för
- * ett fel. Det skyddar inte mot filterproblemet i sig (som löses av att GET
- * inte konsumerar), men gör inlösen tålig mot dubbla anrop i allmänhet.
+ * ett fel. Det gäller bara samma webbläsare. Den skickar med ett slumptal som
+ * den själv har skapat, och bara det slumptalet släpps igenom en andra gång.
+ * En annan webbläsare med samma länk har inte slumptalet och får "redan
+ * använd": länken kan användas en gång (§12.1).
  * ---------------------------------------------------------------------------
  */
 
@@ -166,17 +168,24 @@ export type ClaimResult =
  * gör att två samtidiga anrop mot samma token inte båda kan lyckas — den
  * andra ser att raden redan är låst och faller igenom till
  * replay-fönstret nedan i stället för att skapa en andra session.
+ *
+ * `browserNonce` är webbläsarens eget slumptal (se filkommentaren). Utan ett
+ * finns inget replay-fönster alls.
  */
-export async function claimMagicLinkToken(rawToken: string): Promise<ClaimResult> {
+export async function claimMagicLinkToken(rawToken: string, browserNonce?: string | null): Promise<ClaimResult> {
   if (!rawToken || rawToken.length > 512) return { status: 'invalid' };
   const hash = hashToken(rawToken);
+  const browser =
+    typeof browserNonce === 'string' && browserNonce.length >= 16 && browserNonce.length <= 200
+      ? hashToken(browserNonce)
+      : null;
   const db = getDb();
 
   // Ett konto som har gjorts inaktivt efter att länken skickades kan inte
   // lösa in den (§11.9). Länken räknas då som ogiltig.
   const claimed = await db.execute(sql`
     update customer_login_tokens t
-    set consumed_at = now()
+    set consumed_at = now(), consumed_by = ${browser}
     from customers c
     where t.token_hash = ${hash} and t.consumed_at is null and t.expires_at > now()
       and c.id = t.customer_id and c.status = 'active'
@@ -187,13 +196,14 @@ export async function claimMagicLinkToken(rawToken: string): Promise<ClaimResult
     return { status: 'ok', customerId: Number(claimedRow.customer_id) };
   }
 
-  // Redan förbrukad — men om det var alldeles nyss, av samma token, svara
-  // som om det lyckades. Se filkommentaren om varför: ett dubbelt POST ska
-  // inte visa ett felmeddelande för en kund som redan är inloggad.
-  const recent = await db.execute(sql`
+  // Redan förbrukad — men om det var alldeles nyss, av samma webbläsare,
+  // svara som om det lyckades. Se filkommentaren om varför: ett dubbelt POST
+  // ska inte visa ett felmeddelande för en kund som redan är inloggad.
+  const recent = browser === null ? { rows: [] } : await db.execute(sql`
     select t.customer_id from customer_login_tokens t
     join customers c on c.id = t.customer_id and c.status = 'active'
     where t.token_hash = ${hash}
+      and t.consumed_by = ${browser}
       and t.consumed_at is not null
       and t.consumed_at > now() - make_interval(mins => ${REPLAY_WINDOW_MINUTES})
     limit 1
