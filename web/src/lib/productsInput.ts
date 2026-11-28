@@ -204,16 +204,29 @@ export function parseVariantInput(body: Body, { partial = false } = {}): Variant
   const active = bool(body, 'active');
   if (active !== undefined) input.active = active;
 
-  const options = body.optionValues;
-  if (options !== undefined) {
+  const optionPairs = (key: 'optionValues' | 'optionValuesEn') => {
+    const options = body[key];
+    if (options === undefined) return undefined;
     if (!Array.isArray(options)) throw new InputError('Varianternas alternativ måste vara en lista.');
-    input.optionValues = options.slice(0, 10).map(item => {
+    return options.slice(0, 10).map(item => {
       const pair = item as { name?: unknown; value?: unknown };
       const name = String(pair?.name ?? '').trim();
       const value = String(pair?.value ?? '').trim();
       if (!name || !value) throw new InputError('Ett alternativ saknar namn eller värde.');
       return { name: name.slice(0, 60), value: value.slice(0, 60) };
     });
+  };
+  const optionValues = optionPairs('optionValues');
+  if (optionValues !== undefined) input.optionValues = optionValues;
+  // Den engelska översättningen har samma struktur som den svenska (§1.7):
+  // lika många alternativ, eller inga alls. Den skickas i samma anrop, så att
+  // de två inte kan glida isär.
+  const optionValuesEn = optionPairs('optionValuesEn');
+  if (optionValuesEn !== undefined) {
+    if (optionValuesEn.length && optionValuesEn.length !== (optionValues?.length ?? -1)) {
+      throw new InputError('Den engelska översättningen ska ha lika många alternativ som den svenska.');
+    }
+    input.optionValuesEn = optionValuesEn;
   }
 
   return input;

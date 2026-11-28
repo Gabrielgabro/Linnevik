@@ -73,3 +73,27 @@ describe('parseVariantInput — inköpsvillkoren', () => {
     expect(input).not.toHaveProperty('orderIncrement');
   });
 });
+
+describe('parseVariantInput — engelska alternativ (§1.7)', () => {
+  const optionValues = [{ name: 'Storlek', value: '50x70' }, { name: 'Färg', value: 'Vit' }];
+
+  it('tar emot en översättning med samma antal alternativ', () => {
+    const input = parseVariantInput(
+      { optionValues, optionValuesEn: [{ name: 'Size', value: '50x70' }, { name: 'Colour', value: 'White' }] },
+      { partial: true }
+    );
+    expect(input.optionValuesEn).toEqual([{ name: 'Size', value: '50x70' }, { name: 'Colour', value: 'White' }]);
+  });
+
+  it('tar emot en tom översättning, som betyder att den svenska visas', () => {
+    expect(parseVariantInput({ optionValues, optionValuesEn: [] }, { partial: true }).optionValuesEn).toEqual([]);
+  });
+
+  it('avvisar en översättning med ett annat antal alternativ', () => {
+    expect(() =>
+      parseVariantInput({ optionValues, optionValuesEn: [{ name: 'Size', value: '50x70' }] }, { partial: true })
+    ).toThrow(InputError);
+    expect(() => parseVariantInput({ optionValuesEn: [{ name: 'Size', value: '50x70' }] }, { partial: true })).toThrow(InputError);
+  });
+});
+

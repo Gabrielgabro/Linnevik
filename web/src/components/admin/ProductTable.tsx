@@ -35,8 +35,10 @@ type Filter =
 /** Ett predikat per filter, så att både urval och räknare går via samma regel. */
 const MATCHES: Record<Filter, (product: ProductListRow) => boolean> = {
   alla: () => true,
-  'i-lager': product => product.stock > 0,
-  slut: product => product.stock <= 0,
+  // En produkt utan lagerföring går alltid att sälja (§3.2). Förr räknades
+  // bara det fysiska lagret, och Franzén-varorna hamnade under Slut.
+  'i-lager': product => product.untracked || product.stock > 0,
+  slut: product => !product.untracked && product.stock <= 0,
   'utan-kategori': product => !product.primaryCollection,
   'utan-leverantor': product => product.supplier === 'unknown',
   inaktiva: product => !product.active,
@@ -247,12 +249,12 @@ export default function ProductTable({ products }: { products: ProductListRow[] 
                       </span>
                       <span
                         className={
-                          product.stock > 0
+                          product.untracked || product.stock > 0
                             ? 'font-mono text-[11.5px] tabular-nums text-ink-3'
                             : 'font-mono text-[11.5px] font-medium tabular-nums text-danger'
                         }
                       >
-                        {product.stock} st
+                        {product.untracked ? 'Utan lagerföring' : `${product.stock} st`}
                       </span>
                     </span>
                   </span>

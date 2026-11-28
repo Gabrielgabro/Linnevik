@@ -23,6 +23,7 @@ test('en ny rabattkod syns direkt, och samma kod igen ger ett begripligt fel', a
 
   await form.locator('input[name="code"]').fill(code);
   await form.locator('input[name="title"]').fill('E2E-rabatt igen');
+  await form.locator('input[name="value"]').fill('10');
   await form.getByRole('button', { name: 'Skapa rabattkod' }).click();
   await expect(page.getByText('Det finns redan en rabattkod med den koden.')).toBeVisible();
   await expect(page.locator('li', { hasText: code })).toHaveCount(1);

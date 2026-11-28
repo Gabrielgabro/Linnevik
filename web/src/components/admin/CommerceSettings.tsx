@@ -9,6 +9,20 @@ import type { DiscountCodeRow, ShippingRuleRow } from '@/lib/db/schema';
 import { formatMinor, toMinor } from '@/lib/money';
 import { adminRequest } from '@/lib/adminRequest';
 
+const day = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Europe/Stockholm' });
+
+/** Kodens villkor i klartext (§4.8): giltighetstid och antal användningar. */
+function discountTerms(row: DiscountCodeRow): string {
+  const terms: string[] = [];
+  if (row.minimumSubtotalMinor > 0) terms.push(`från ${formatMinor(row.minimumSubtotalMinor, row.currency)}`);
+  if (row.startsAt) terms.push(`från ${day.format(new Date(row.startsAt))}`);
+  // Slutet sparas som nästa dags början, så dagen före är den sista giltiga.
+  if (row.endsAt) terms.push(`till och med ${day.format(new Date(new Date(row.endsAt).getTime() - 1))}`);
+  if (row.usageLimit !== null) terms.push(`högst ${row.usageLimit} gånger`);
+  if (row.usageLimitPerCustomer !== null) terms.push(`högst ${row.usageLimitPerCustomer} per kund`);
+  return terms.join(' · ');
+}
+
 export default function CommerceSettings({ discounts, shippingRules }: {
   discounts: DiscountCodeRow[];
   shippingRules: ShippingRuleRow[];
@@ -16,6 +30,8 @@ export default function CommerceSettings({ discounts, shippingRules }: {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Typen styr värdefältet: hela procent, kronor, eller inget värde alls.
+  const [kind, setKind] = useState('percentage');
 
   async function submit(event: React.FormEvent<HTMLFormElement>, endpoint: string, transform: (values: Record<string, string>) => object) {
     event.preventDefault();
@@ -54,6 +70,7 @@ export default function CommerceSettings({ discounts, shippingRules }: {
               <span className="text-xs text-ink-3">
                 {row.kind === 'percentage' ? `${row.value} %` : row.kind === 'fixed_amount' ? formatMinor(row.value, row.currency) : 'fri frakt'}
               </span>
+              {discountTerms(row) && <span className="text-xs text-ink-3">{discountTerms(row)}</span>}
               <Tag color={row.active ? 'var(--adm-ok)' : 'var(--viz-ink-3)'}>
                 {row.active ? 'Aktiv' : 'Inaktiv'}
               </Tag>
@@ -67,12 +84,21 @@ export default function CommerceSettings({ discounts, shippingRules }: {
           code: values.code, title: values.title, kind: values.kind,
           value: values.kind === 'fixed_amount' ? toMinor(values.value) : Number(values.value || 0),
           minimumSubtotalMinor: toMinor(values.minimumSubtotal || '0'), currency: 'sek', active: true,
+          startsAt: values.startsAt || null, endsAt: values.endsAt || null,
+          usageLimit: values.usageLimit || null, usageLimitPerCustomer: values.usageLimitPerCustomer || null,
         }))}>
           <Field label="Kod" name="code" required />
           <Field label="Namn" name="title" required />
-          <Select label="Typ" name="kind" required options={['percentage', 'fixed_amount', 'free_shipping']} labels={{ percentage: 'Procent', fixed_amount: 'Fast belopp', free_shipping: 'Fri frakt' }} />
-          <Field label="Värde (hela procent, eller kr)" name="value" type="number" step="0.01" defaultValue="0" />
-          <Field label="Minsta order (kr)" name="minimumSubtotal" type="number" step="0.01" defaultValue="0" />
+          <Select label="Typ" name="kind" required value={kind} onChange={setKind} options={['percentage', 'fixed_amount', 'free_shipping']} labels={{ percentage: 'Procent', fixed_amount: 'Fast belopp', free_shipping: 'Fri frakt' }} />
+          {/* Servern tar bara hela procent. Fältet stegar därför i heltal för
+              procent och i ören för kronor, och finns inte för fri frakt. */}
+          {kind === 'percentage' && <Field label="Procent (1–100)" name="value" type="number" step="1" min="1" max="100" required />}
+          {kind === 'fixed_amount' && <Field label="Belopp (kr)" name="value" type="number" step="0.01" min="0.01" required />}
+          <Field label="Minsta order (kr)" name="minimumSubtotal" type="number" step="0.01" min="0" defaultValue="0" />
+          <Field label="Giltig från" name="startsAt" type="date" hint="Tomt: gäller direkt." />
+          <Field label="Giltig till och med" name="endsAt" type="date" hint="Tomt: inget slutdatum." />
+          <Field label="Antal användningar totalt" name="usageLimit" type="number" step="1" min="1" hint="Tomt: ingen gräns." />
+          <Field label="Antal användningar per kund" name="usageLimitPerCustomer" type="number" step="1" min="1" hint="Tomt: ingen gräns. Kräver att köparen är inloggad." />
           <Button type="submit" className="self-end" disabled={busy}>
             <Plus size={16} strokeWidth={2} aria-hidden />
             Skapa rabattkod

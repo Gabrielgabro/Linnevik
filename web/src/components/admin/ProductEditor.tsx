@@ -358,13 +358,30 @@ function variantName(variant: VariantWithUsage): string {
   return options.length ? options.join(' / ') : variant.sku;
 }
 
-type OptionPair = { name: string; value: string };
+type OptionPair = { name: string; value: string; nameEn: string; valueEn: string };
+
+const EMPTY_OPTION: OptionPair = { name: '', value: '', nameEn: '', valueEn: '' };
+
+/** Variantens par, med den engelska översättningen bredvid när den har samma antal (§1.7). */
+function optionPairs(variant: VariantWithUsage): OptionPair[] {
+  const english = variant.optionValuesEn.length === variant.optionValues.length ? variant.optionValuesEn : [];
+  const pairs = variant.optionValues.map((option, index) => ({
+    ...option,
+    nameEn: english[index]?.name ?? '',
+    valueEn: english[index]?.value ?? '',
+  }));
+  return pairs.length ? pairs : [EMPTY_OPTION];
+}
 
 /**
  * Variantens namn. Namnet är paren (Storlek / 50x70) och inte en fri text,
  * eftersom produktsidans väljare byggs av dem: alternativets namn blir
  * rubriken och värdena blir knapparna under. Värdena sammanfogade är också
  * det kunden ser i korgen, och det varianten listas under här.
+ *
+ * Den engelska översättningen står på samma rad som den svenska och sparas i
+ * samma anrop, så att de aldrig glider isär (§1.7). Förr gick den inte att
+ * skriva in alls, och den engelska sidan visade "Storlek".
  *
  * En variant utan par har inget namn och faller tillbaka på SKU:n överallt.
  * SKU:n är ett lagernummer — den duger som nödutgång, inte som namn.
@@ -385,7 +402,7 @@ function OptionFields({
     <div className="flex flex-col gap-3">
       <Label>Variantnamn</Label>
       {options.map((option, index) => (
-        <div key={index} className="flex items-end gap-3 max-[560px]:flex-wrap">
+        <div key={index} className="flex items-end gap-3 max-[760px]:flex-wrap">
           <Field
             label="Alternativ"
             name={`optionName${index}`}
@@ -400,6 +417,22 @@ function OptionFields({
             placeholder="50x70"
             value={option.value}
             onChange={event => patch(index, { value: event.target.value })}
+            className="flex-1"
+          />
+          <Field
+            label="Alternativ (en)"
+            name={`optionNameEn${index}`}
+            placeholder="Size"
+            value={option.nameEn}
+            onChange={event => patch(index, { nameEn: event.target.value })}
+            className="flex-1"
+          />
+          <Field
+            label="Värde (en)"
+            name={`optionValueEn${index}`}
+            placeholder="50x70"
+            value={option.valueEn}
+            onChange={event => patch(index, { valueEn: event.target.value })}
             className="flex-1"
           />
           <Button
@@ -418,7 +451,7 @@ function OptionFields({
         type="button"
         variant="quiet"
         disabled={disabled}
-        onClick={() => setOptions([...options, { name: '', value: '' }])}
+        onClick={() => setOptions([...options, EMPTY_OPTION])}
         className="self-start"
       >
         + Lägg till alternativ
@@ -427,19 +460,41 @@ function OptionFields({
   );
 }
 
+type CleanOptions = {
+  optionValues: Array<{ name: string; value: string }>;
+  /** Tom lista när ingen översättning är ifylld: butiken visar då den svenska. */
+  optionValuesEn: Array<{ name: string; value: string }>;
+};
+
 /**
  * Halvifyllda par är alltid ett misstag — servern avvisar dem, och tyst kasta
  * bort dem hade tagit bort namnet någon just skrivit in. Helt tomma rader är
- * däremot bara en rad man ångrade, och plockas bort.
+ * däremot bara en rad man ångrade, och plockas bort. Den engelska
+ * översättningen fylls i för alla alternativ eller för inget: en halv
+ * översättning har inte samma struktur som den svenska (§1.7).
  */
-function cleanOptions(options: OptionPair[]): OptionPair[] | null {
+function cleanOptions(options: OptionPair[]): CleanOptions | string {
   const filled = options
-    .map(option => ({ name: option.name.trim(), value: option.value.trim() }))
-    .filter(option => option.name || option.value);
-  if (filled.some(option => !option.name || !option.value)) return null;
-  return filled;
+    .map(option => ({
+      name: option.name.trim(),
+      value: option.value.trim(),
+      nameEn: option.nameEn.trim(),
+      valueEn: option.valueEn.trim(),
+    }))
+    .filter(option => option.name || option.value || option.nameEn || option.valueEn);
+  if (filled.some(option => !option.name || !option.value)) return OPTION_ERROR;
+  const translated = filled.filter(option => option.nameEn || option.valueEn);
+  if (translated.some(option => !option.nameEn || !option.valueEn) || (translated.length && translated.length < filled.length)) {
+    return OPTION_EN_ERROR;
+  }
+  return {
+    optionValues: filled.map(({ name, value }) => ({ name, value })),
+    optionValuesEn: translated.map(option => ({ name: option.nameEn, value: option.valueEn })),
+  };
 }
 
+const OPTION_EN_ERROR =
+  'Fyll i den engelska översättningen för varje alternativ, både namn och värde, eller lämna alla tomma.';
 const OPTION_ERROR = 'Varje alternativ behöver både namn och värde, till exempel Storlek och 50x70.';
 
 /** Vad varje rörelsetyp betyder, på svenska. Typerna skrivs av inventoryDb. */
@@ -540,9 +595,7 @@ function VariantRow({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [options, setOptions] = useState<OptionPair[]>(
-    variant.optionValues.length ? variant.optionValues : [{ name: '', value: '' }]
-  );
+  const [options, setOptions] = useState<OptionPair[]>(() => optionPairs(variant));
 
   // Listpriset är exklusive moms (§4.1), precis som landad kostnad. De
   // jämförs därför rakt av.
@@ -560,10 +613,10 @@ function VariantRow({
       setError('Priset måste vara ett tal.');
       return;
     }
-    const optionValues = cleanOptions(options);
-    if (!optionValues) {
+    const cleaned = cleanOptions(options);
+    if (typeof cleaned === 'string') {
       setBusy(false);
-      setError(OPTION_ERROR);
+      setError(cleaned);
       return;
     }
     // NaN blir null i JSON, och null betyder "ta bort priset". Ett skrivfel
@@ -590,7 +643,7 @@ function VariantRow({
         inventoryTracked: values.inventoryTracked === 'on',
         availableForSale: values.availableForSale === 'on',
         active: values.active === 'on',
-        optionValues,
+        ...cleaned,
       },
     });
     setBusy(false);
@@ -834,7 +887,7 @@ function NewVariant({ productId }: { productId: number }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [options, setOptions] = useState<OptionPair[]>([{ name: '', value: '' }]);
+  const [options, setOptions] = useState<OptionPair[]>([EMPTY_OPTION]);
 
   if (!open) {
     return (
@@ -849,10 +902,10 @@ function NewVariant({ productId }: { productId: number }) {
     setBusy(true);
     setError(null);
     const values = formValues(event.currentTarget);
-    const optionValues = cleanOptions(options);
-    if (!optionValues) {
+    const cleaned = cleanOptions(options);
+    if (typeof cleaned === 'string') {
       setBusy(false);
-      setError(OPTION_ERROR);
+      setError(cleaned);
       return;
     }
     const result = await adminRequest(`/api/admin/products/${productId}/variants`, {
@@ -867,7 +920,7 @@ function NewVariant({ productId }: { productId: number }) {
         purchaseBatchSize: values.purchaseBatchSize.trim() || null,
         inventoryTracked: values.inventoryTracked === 'on',
         availableForSale: values.availableForSale === 'on',
-        optionValues,
+        ...cleaned,
       },
     });
     setBusy(false);

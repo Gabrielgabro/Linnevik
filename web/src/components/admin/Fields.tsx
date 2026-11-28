@@ -149,6 +149,8 @@ export function Select({
   options,
   labels,
   defaultValue,
+  value,
+  onChange,
   blankLabel = '—',
   required,
   hint,
@@ -160,6 +162,9 @@ export function Select({
   /** Det som visas för varje värde, när värdet är en databasnyckel (§15.4). */
   labels?: Record<string, string>;
   defaultValue?: string | null;
+  /** Med `value` och `onChange` styrs valet av formuläret runt om. */
+  value?: string;
+  onChange?: (value: string) => void;
   blankLabel?: string;
   required?: boolean;
   hint?: React.ReactNode;
@@ -170,7 +175,9 @@ export function Select({
       <Label>{label}</Label>
       <select
         name={name}
-        defaultValue={defaultValue ?? ''}
+        {...(value !== undefined
+          ? { value, onChange: (event: React.ChangeEvent<HTMLSelectElement>) => onChange?.(event.target.value) }
+          : { defaultValue: defaultValue ?? '' })}
         className={clsx(controlClass, 'appearance-none pr-8')}
         style={{
           // Enkel pil i stället för webbläsarens egen, som annars ser

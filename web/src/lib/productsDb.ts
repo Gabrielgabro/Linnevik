@@ -40,6 +40,8 @@ export type ProductListRow = {
   priceMaxMinor: number | null;
   currency: string | null;
   stock: number;
+  /** Minst en variant säljs utan lagerföring. Då är produkten aldrig slut (§3.2). */
+  untracked: boolean;
   primaryCollection: string | null;
   thumbnailUrl: string | null;
   thumbnailAlt: string | null;
@@ -71,6 +73,9 @@ export async function listProductsForAdmin(): Promise<ProductListRow[]> {
       priceMaxMinor: sql<number | null>`max(${productVariants.priceMinor})::int`,
       currency: sql<string | null>`min(${productVariants.currency})`,
       stock: sql<number>`coalesce(sum(${productVariants.inventoryQuantity}), 0)::int`,
+      // Minst en variant säljs utan lagerföring (§3.2): då finns ingen gräns,
+      // och produkten är inte slut hur lagret än står.
+      untracked: sql<boolean>`coalesce(bool_or(not ${productVariants.inventoryTracked}), false)`,
     })
     .from(products)
     .leftJoin(productVariants, eq(productVariants.productId, products.id))
@@ -482,6 +487,7 @@ export type VariantInput = Partial<
     ProductVariantRow,
     | 'sku'
     | 'optionValues'
+    | 'optionValuesEn'
     | 'priceMinor'
     | 'currency'
     | 'inventoryQuantity'
@@ -905,6 +911,7 @@ export async function duplicateProduct(id: number): Promise<ProductRow> {
       productId: copy.id,
       sku,
       optionValues: variant.optionValues,
+      optionValuesEn: variant.optionValuesEn,
       priceMinor: variant.priceMinor,
       currency: variant.currency,
       // Lagret följer inte med: kopian har inga fysiska enheter någonstans.

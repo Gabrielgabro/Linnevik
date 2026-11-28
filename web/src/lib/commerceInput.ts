@@ -1,5 +1,6 @@
 import type { CustomerInput, DiscountInput, ShippingInput } from '@/lib/commerceOperations';
 import { isCalendarDate } from '@/lib/isoDate';
+import { instantOfLocal } from '@/lib/analyticsTime';
 
 type Body = Record<string, unknown>;
 
@@ -42,14 +43,21 @@ function bool(body: Body, key: string): boolean | undefined {
   return body[key];
 }
 
-function date(body: Body, key: string): Date | null | undefined {
+/**
+ * Ett datum eller en tidpunkt. Ett rent ÅÅÅÅ-MM-DD är en dag i svensk tid:
+ * `start` är dagens början och `end` dess slut, så att "giltig till 31
+ * december" gäller hela den dagen. `new Date('2026-12-31')` är midnatt i UTC,
+ * och koden hade då slutat gälla klockan 01.00 samma dag.
+ */
+function date(body: Body, key: string, edge: 'start' | 'end'): Date | null | undefined {
   const value = text(body, key, 100);
   if (value === undefined || value === null) return value;
-  // `new Date('2026-02-31')` kastar inte — den rullar vidare till 3 mars, och
-  // ett omöjligt datum sparades tyst som ett annat än det som skickades in.
-  // Rena ÅÅÅÅ-MM-DD kontrolleras därför mot kalendern först.
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value) && !isCalendarDate(value)) {
-    throw new CommerceInputError(`${label(key)} är inget giltigt datum.`);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    // `new Date('2026-02-31')` kastar inte — den rullar vidare till 3 mars, och
+    // ett omöjligt datum sparades tyst som ett annat än det som skickades in.
+    if (!isCalendarDate(value)) throw new CommerceInputError(`${label(key)} är inget giltigt datum.`);
+    const [year, month, day] = value.split('-').map(Number);
+    return instantOfLocal(year, month, edge === 'end' ? day + 1 : day);
   }
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) throw new CommerceInputError(`${label(key)} är inget giltigt datum.`);
@@ -100,14 +108,20 @@ export function parseDiscountInput(body: Body, required = false): DiscountInput 
   }
   const currency = text(body, 'currency', 3);
   if (currency) input.currency = currency.toLowerCase();
-  const startsAt = date(body, 'startsAt');
-  const endsAt = date(body, 'endsAt');
+  const startsAt = date(body, 'startsAt', 'start');
+  const endsAt = date(body, 'endsAt', 'end');
   if (startsAt !== undefined) input.startsAt = startsAt;
   if (endsAt !== undefined) input.endsAt = endsAt;
+  if (startsAt && endsAt && endsAt <= startsAt) {
+    throw new CommerceInputError('Slutdatumet ska ligga efter startdatumet.');
+  }
   const active = bool(body, 'active');
   if (active !== undefined) input.active = active;
-  if ((input.kind ?? kind) === 'percentage' && input.value !== undefined && input.value > 100) {
-    throw new CommerceInputError('En procentrabatt kan vara högst 100 %.');
+  if ((input.kind ?? kind) === 'percentage' && input.value !== undefined && (input.value < 1 || input.value > 100)) {
+    throw new CommerceInputError('En procentrabatt ska vara ett helt tal från 1 till 100.');
+  }
+  for (const key of ['usageLimit', 'usageLimitPerCustomer'] as const) {
+    if (input[key] === 0) throw new CommerceInputError(`${label(key)} ska vara minst 1, eller lämnas tomt för ingen gräns.`);
   }
   return input;
 }
