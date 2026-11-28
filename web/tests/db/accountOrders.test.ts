@@ -44,14 +44,27 @@ beforeAll(async () => {
   variantId = variant.id;
 });
 
+/** Ett giltigt org-nummer som inget annat test använder. */
+function uniqueOrgNumber(): string {
+  const body = `559${String(Date.now()).slice(-6)}`;
+  let sum = 0;
+  for (let i = 0; i < body.length; i += 1) {
+    let digit = Number(body[i]) * (i % 2 === 0 ? 2 : 1);
+    if (digit > 9) digit -= 9;
+    sum += digit;
+  }
+  return `${body}${(10 - (sum % 10)) % 10}`;
+}
+
 describe('Mina sidor', () => {
   it('visar en manuell faktura till företaget', async () => {
     const email = `minasidor-${Date.now()}@foretag.test`;
+    const org = uniqueOrgNumber();
     await registerCustomer({
       email,
       firstName: 'Mia',
       lastName: 'Sida',
-      taxId: '5560160680',
+      taxId: org,
       companyName: 'Minasidor AB',
       address: { line1: 'Gatan 2', line2: null, postal_code: '111 22', city: 'Stockholm', state: null, country: 'SE' },
     });
@@ -63,7 +76,7 @@ describe('Mina sidor', () => {
         recipient: {
           email: 'ekonomi@minasidor.test',
           companyName: 'Minasidor AB',
-          organizationNumber: '556016-0680',
+          organizationNumber: `${org.slice(0, 6)}-${org.slice(6)}`,
           address: { line1: 'Gatan 2', line2: '', postalCode: '111 22', city: 'Stockholm' },
         },
         reference: '',
