@@ -86,7 +86,7 @@ Allt det här ska vara klart innan granskningen börjar.
   inloggningslänkar och prov skickar mejl.
 * **Testdata:** ett företag med webbkonto, ett inaktivt konto, en produkt
   med lagerstyrning, en utan lagerstyrning, en dunprodukt (bara prov, se
-  `map_of_truth.md`), en rabattkod och en fraktregel.
+  §2.2), en rabattkod och en fraktregel.
 
 
 ## 4. Metod: tre lager

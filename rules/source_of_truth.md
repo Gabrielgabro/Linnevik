@@ -13,8 +13,7 @@
      under eget namn (§4.13).
 
    Produkter från andra leverantörer, i större volymer, beskrivs här när de
-   finns. `map_of_truth.md` i roten är ägarens egen sammanfattning och står
-   över detta dokument om de säger emot varandra.
+   finns.
 
 3. Ord som används i dessa regler. Varje ord betyder en sak, och samma sak
    överallt, både här och i admin.

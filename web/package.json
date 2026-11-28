@@ -14,7 +14,6 @@
     "check:localization": "node scripts/check-localization.mjs",
     "catalog:migrate": "node scripts/migrate-catalog-from-shopify.mjs",
     "catalog:stripe": "node scripts/push-stripe-catalog.mjs",
-    "build:tokens": "cp tokens.css ../theme/assets/tokens.css",
     "test:e2e": "playwright test"
   },
   "dependencies": {

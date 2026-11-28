@@ -9,7 +9,7 @@ import {
 import { isValidCompanyName } from '@/lib/companyProfile';
 
 /**
- * Kontoträdet enligt architecture/client_account_workflow.md: organisationen
+ * Kontoträdet enligt rules/source_of_truth.md §11: organisationen
  * är föräldern, representanternas webbkonton är löven. Reglerna nedan är de
  * som avgör om två anställda hamnar under samma förälder och vad som händer
  * när ett konto tas bort — de går inte att läsa ur en enskild funktion.
