@@ -76,15 +76,14 @@ function ContactRow({ contact }: { contact: ClientContactRow }) {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const response = await fetch(`/api/admin/contacts/${contact.id}`, {
+    const result = await adminRequest(`/api/admin/contacts/${contact.id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(formValues(event.currentTarget)),
+      body: formValues(event.currentTarget),
+      fallbackError: 'Kunde inte spara.',
     });
-    const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte spara.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     setOpen(false);
@@ -94,6 +93,7 @@ function ContactRow({ contact }: { contact: ClientContactRow }) {
   const remove = async () => {
     if (!confirm(`Ta bort ${contactName(contact)}?`)) return;
     setBusy(true);
+    setError(null);
     const result = await adminRequest(`/api/admin/contacts/${contact.id}`, { method: 'DELETE', fallbackError: 'Kunde inte ta bort.' });
     setBusy(false);
     if (!result.ok) {
@@ -194,15 +194,13 @@ export default function ContactList({
     setBusy(true);
     setError(null);
     const form = event.currentTarget;
-    const response = await fetch(`/api/admin/clients/${clientId}/contacts`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(formValues(form)),
+    const result = await adminRequest(`/api/admin/clients/${clientId}/contacts`, {
+      body: formValues(form),
+      fallbackError: 'Kunde inte spara.',
     });
-    const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte spara.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     form.reset();

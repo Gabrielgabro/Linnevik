@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button, ErrorNote, TextArea } from '@/components/admin/Fields';
 import { Panel } from '@/components/admin/ui';
 import type { AdminCommentRow } from '@/lib/db/schema';
+import { adminRequest } from '@/lib/adminRequest';
 
 const stamp = (date: Date | string) =>
   new Intl.DateTimeFormat('sv-SE', {
@@ -58,14 +59,12 @@ export default function Comments({
           if (!body.trim()) return;
           setBusy(true);
           setError(null);
-          const response = await fetch('/api/admin/comments', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ subject, subjectId, body }),
+          const result = await adminRequest('/api/admin/comments', {
+            body: { subject, subjectId, body },
+            fallbackError: 'Kunde inte spara kommentaren.',
           });
-          const data = await response.json().catch(() => ({}));
           setBusy(false);
-          if (!response.ok) return setError(data.error ?? 'Kunde inte spara kommentaren.');
+          if (!result.ok) return setError(result.error);
           form.reset();
           router.refresh();
         }}

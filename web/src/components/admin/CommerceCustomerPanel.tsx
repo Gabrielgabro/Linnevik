@@ -9,6 +9,7 @@ import { Panel, Tag } from '@/components/admin/ui';
 import type { CustomerRow, OrderRow } from '@/lib/db/schema';
 import { formatMinor } from '@/lib/money';
 import { orderStatusLabel } from '@/lib/adminLabels';
+import { adminRequest } from '@/lib/adminRequest';
 
 const ACCOUNT_STATUSES = ['active', 'inactive'] as const;
 
@@ -32,15 +33,14 @@ function AccountForm({ clientId, customer }: { clientId: number; customer?: Cust
     const url = customer
       ? `/api/admin/clients/${clientId}/customers/${customer.id}`
       : `/api/admin/clients/${clientId}/customers`;
-    const response = await fetch(url, {
+    const result = await adminRequest(url, {
       method: customer ? 'PATCH' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: payload,
+      fallbackError: 'Kunde inte spara webbkontot.',
     });
-    const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte spara webbkontot.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     setSaved(true);
@@ -65,13 +65,13 @@ function AccountForm({ clientId, customer }: { clientId: number; customer?: Cust
     }
     setBusy(true);
     setError(null);
-    const response = await fetch(`/api/admin/clients/${clientId}/customers/${customer.id}`, {
+    const result = await adminRequest(`/api/admin/clients/${clientId}/customers/${customer.id}`, {
       method: 'DELETE',
+      fallbackError: 'Kunde inte ta bort webbkontot.',
     });
-    const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte ta bort webbkontot.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     router.refresh();

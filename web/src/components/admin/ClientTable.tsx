@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Trash2, Users } from 'lucide-react';
 import { ErrorNote } from '@/components/admin/Fields';
+import { adminRequest } from '@/lib/adminRequest';
 import {
   EmptyState,
   pillStyle,
@@ -191,16 +192,14 @@ export default function ClientTable({ clients }: { clients: ClientWithCounts[] }
 
     setBusy(true);
     setError(null);
-    const response = await fetch('/api/admin/clients/batch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids, action, value }),
+    const result = await adminRequest('/api/admin/clients/batch', {
+      body: { ids, action, value },
+      fallbackError: 'Kunde inte utföra åtgärden.',
     });
-    const data = await response.json().catch(() => ({}));
     setBusy(false);
 
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte utföra åtgärden.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     setSelected(new Set());

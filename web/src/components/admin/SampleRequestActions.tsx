@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button, ErrorNote, Select, formValues } from '@/components/admin/Fields';
 import type { SampleRequestDetail } from '@/lib/sampleRequestsDb';
 import { SAMPLE_STATUS_LABEL } from '@/lib/adminLabels';
+import { adminRequest } from '@/lib/adminRequest';
 
 /** Samma ordning som statusarna faktiskt går igenom. */
 const STATUS_OPTIONS = ['new', 'in_progress', 'sent', 'declined'];
@@ -13,22 +14,25 @@ export default function SampleRequestActions({ request }: { request: SampleReque
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   return (
     <form
       className="grid gap-4"
       onSubmit={async event => {
         event.preventDefault();
+        if (busy) return;
         setError(null);
         setSaved(false);
         const values = formValues(event.currentTarget);
-        const response = await fetch(`/api/admin/sample-requests/${request.id}`, {
+        setBusy(true);
+        const result = await adminRequest(`/api/admin/sample-requests/${request.id}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: values.status }),
+          body: { status: values.status },
+          fallbackError: 'Kunde inte uppdatera provbeställningen.',
         });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) return setError(data.error ?? 'Kunde inte uppdatera provbeställningen.');
+        setBusy(false);
+        if (!result.ok) return setError(result.error);
         setSaved(true);
         router.refresh();
       }}
@@ -43,7 +47,9 @@ export default function SampleRequestActions({ request }: { request: SampleReque
         defaultValue={request.status}
       />
       <div className="flex items-center gap-3">
-        <Button type="submit">Spara</Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? 'Sparar…' : 'Spara'}
+        </Button>
         {saved && (
           <span className="text-sm" style={{ color: 'var(--adm-ok)' }}>
             Sparat.

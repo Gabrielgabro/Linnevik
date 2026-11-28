@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ErrorNote } from '@/components/admin/Fields';
 import { Button, Tag } from '@/components/admin/ui';
+import { adminRequest } from '@/lib/adminRequest';
 
 export type AlertRow = {
   id: number;
@@ -90,11 +91,13 @@ export default function AlertList({ alerts }: { alerts: AlertRow[] }) {
   const acknowledge = async (id: number) => {
     setBusy(id);
     setError(null);
-    const response = await fetch(`/api/admin/alerts/${id}`, { method: 'PATCH' });
-    const data = await response.json().catch(() => ({}));
+    const result = await adminRequest(`/api/admin/alerts/${id}`, {
+      method: 'PATCH',
+      fallbackError: 'Kunde inte kvittera larmet.',
+    });
     setBusy(null);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte kvittera larmet.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     router.refresh();

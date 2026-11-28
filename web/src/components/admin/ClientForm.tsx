@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { Button, ErrorNote, Field, Select, formValues } from '@/components/admin/Fields';
 import { CLIENT_STATUSES, isLaundryClient, LAUNDRY_TAG, PRIORITIES, SEGMENTS } from '@/lib/clients';
 import type { ClientRow } from '@/lib/db/schema';
+import { adminRequest } from '@/lib/adminRequest';
 
 type Props =
   | { mode: 'create'; suggestedCustomerNo: string }
@@ -30,18 +31,13 @@ export default function ClientForm(props: Props) {
     setSaved(false);
 
     const values = formValues(event.currentTarget);
-    const response = await fetch(
+    const result = await adminRequest<{ client: { id: number } }>(
       client ? `/api/admin/clients/${client.id}` : '/api/admin/clients',
-      {
-        method: client ? 'PATCH' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      }
+      { method: client ? 'PATCH' : 'POST', body: values }
     );
-    const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setError(data.error ?? 'Något gick fel. Försök igen.');
+    if (!result.ok) {
+      setError(result.error);
       setBusy(false);
       return;
     }
@@ -51,7 +47,9 @@ export default function ClientForm(props: Props) {
       setBusy(false);
       router.refresh();
     } else {
-      router.push(`/admin/clients/${data.client.id}`);
+      // Knappen står kvar som upptagen tills sidan byts, så att ett andra
+      // klick inte lägger upp kunden två gånger.
+      router.push(`/admin/clients/${result.data.client.id}`);
       router.refresh();
     }
   };
@@ -70,10 +68,12 @@ export default function ClientForm(props: Props) {
     }
     setBusy(true);
     setError(null);
-    const response = await fetch(`/api/admin/clients/${client.id}`, { method: 'DELETE' });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      setError(data.error ?? 'Kunde inte ta bort kunden.');
+    const result = await adminRequest(`/api/admin/clients/${client.id}`, {
+      method: 'DELETE',
+      fallbackError: 'Kunde inte ta bort kunden.',
+    });
+    if (!result.ok) {
+      setError(result.error);
       setBusy(false);
       return;
     }

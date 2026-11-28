@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { ADMIN_USERS, type AdminUser } from '@/lib/adminAuth';
+import { adminRequest } from '@/lib/adminRequest';
 
 function LoginForm() {
   const router = useRouter();
@@ -18,20 +19,20 @@ function LoginForm() {
     setBusy(true);
     setError(null);
 
-    const response = await fetch('/api/admin/session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user, password }),
+    const result = await adminRequest('/api/admin/session', {
+      body: { user, password },
+      fallbackError: 'Inloggningen misslyckades.',
     });
 
-    if (response.ok) {
+    if (result.ok) {
       router.replace(next && next.startsWith('/admin') ? next : '/admin');
       router.refresh();
       return;
     }
 
-    const body = await response.json().catch(() => ({}));
-    setError(body.error ?? 'Inloggningen misslyckades.');
+    // En inloggning ändrar inget som kan ha gått igenom halvvägs, så
+    // nätverksfelet får en enklare text än adminRequests.
+    setError(result.status === 0 ? 'Kunde inte nå servern. Kontrollera anslutningen och försök igen.' : result.error);
     setPassword('');
     setBusy(false);
   };

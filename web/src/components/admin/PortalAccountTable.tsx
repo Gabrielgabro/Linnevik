@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Trash2, UserRound } from 'lucide-react';
 import { ErrorNote } from '@/components/admin/Fields';
+import { adminRequest } from '@/lib/adminRequest';
 import {
   EmptyState,
   FilterPill,
@@ -59,14 +60,13 @@ export default function PortalAccountTable({ accounts }: { accounts: PortalAccou
     }
     setBusyId(account.id);
     setError(null);
-    const response = await fetch(
+    const result = await adminRequest(
       `/api/admin/clients/${account.clientId}/customers/${account.id}`,
-      { method: 'DELETE' }
+      { method: 'DELETE', fallbackError: 'Kunde inte ta bort webbkontot.' }
     );
-    const data = await response.json().catch(() => ({}));
     setBusyId(null);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte ta bort webbkontot.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     router.refresh();
