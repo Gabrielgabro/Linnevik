@@ -35,6 +35,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const order = Number.isInteger(id) ? await getOrderById(id) : null;
   if (!order) notFound();
   const comments = await listComments('order', order.id);
+  // Alla orderns fakturor, också kreditfakturor och makulerade. Förr gick
+  // en kreditfaktura inte att öppna någonstans i admin (plan.md, F13).
+  const allInvoices = await invoicesForOrder(order.id);
   const invoice = order.paymentMethod === 'invoice'
     ? await invoiceSummary(order.id, ['paid', 'partially_refunded', 'refunded'].includes(order.paymentStatus))
     : null;
@@ -139,9 +142,57 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           />
         );
       })()}
+      {allInvoices.length > 0 && (
+        <section>
+          <h2 className="mb-3 font-heading text-xl">Fakturor</h2>
+          <ul className="grid gap-2 text-sm">
+            {allInvoices.map(row => (
+              <li key={row.id}>
+                <a href={`/api/admin/invoices/${row.number}/pdf`} target="_blank" rel="noreferrer" className="text-brand-text hover:underline">
+                  {row.kind === 'credit' ? 'Kreditfaktura' : 'Faktura'} {row.number}
+                </a>
+                {' · '}{stockholmDay(row.createdAt)} · {formatMinor(row.kind === 'credit' ? -row.totalMinor : row.totalMinor, row.currency)}
+                {row.voidedAt && ' · makulerad'}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {/* Det admin skrev när pengar gick tillbaka eller något skickades. Förr
+          sparades det men visades ingenstans (plan.md, F7). */}
+      {(order.refunds.length > 0 || order.fulfillments.length > 0) && (
+        <section>
+          <h2 className="mb-3 font-heading text-xl">Återbetalningar och leveranser</h2>
+          <ul className="grid gap-2 text-sm">
+            {order.refunds.map(refund => (
+              <li key={`r${refund.id}`}>
+                {stockholmDay(refund.createdAt)} · Återbetalning {formatMinor(refund.amountMinor, refund.currency)}
+                {refund.status !== 'succeeded' && ` (${refund.status === 'pending' ? 'väntar' : 'misslyckad'})`} · {refund.actor}
+                {refund.note && <span className="block" style={{ color: 'var(--viz-ink-3)' }}>{refund.note}</span>}
+              </li>
+            ))}
+            {order.fulfillments.map(fulfillment => (
+              <li key={`f${fulfillment.id}`}>
+                {stockholmDay(fulfillment.createdAt)} · Leverans
+                {fulfillment.carrier && ` med ${fulfillment.carrier}`}
+                {fulfillment.trackingNumber && ` (${fulfillment.trackingNumber})`} · {fulfillment.createdBy}
+                {fulfillment.note && <span className="block" style={{ color: 'var(--viz-ink-3)' }}>{fulfillment.note}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <OrderActions order={order} />
       <Comments subject="order" subjectId={order.id} comments={comments} />
-      <section><h2 className="mb-3 font-heading text-xl">Historik</h2><ul className="grid gap-2 text-sm">{order.events.map(event => <li key={event.id}>{event.createdAt.toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm' })} · {orderEventLabel(event.kind)} · {event.actor}</li>)}</ul></section>
+      <section><h2 className="mb-3 font-heading text-xl">Historik</h2><ul className="grid gap-2 text-sm">{order.events.map(event => (
+        <li key={event.id}>
+          {event.createdAt.toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm' })} · {orderEventLabel(event.kind)} · {event.actor}
+          {/* Skälet admin angav, t.ex. varför ordern pausades. */}
+          {typeof event.detail?.note === 'string' && event.detail.note && (
+            <span className="block" style={{ color: 'var(--viz-ink-3)' }}>{event.detail.note}</span>
+          )}
+        </li>
+      ))}</ul></section>
     </>
   );
 }
