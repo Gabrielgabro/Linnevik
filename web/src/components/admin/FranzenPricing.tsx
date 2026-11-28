@@ -12,6 +12,7 @@ import { articleForSku } from '@/data/franzenArticles';
 import type { AdminUser } from '@/lib/adminAuth';
 import { costOf, listCostOf, negotiatedCostOf } from '@/lib/franzenCost';
 import type { VariantPricingProduct, VariantPricingVariant } from '@/lib/productsDb';
+import { adminRequest } from '@/lib/adminRequest';
 import { Card, Legend, sek, Tooltip, useTip } from './VizPrimitives';
 
 /**
@@ -407,22 +408,17 @@ function SupplierTerms({ variant, decimals }: { variant: VariantPricingVariant; 
 
     setBusy(true);
     setError(null);
-    try {
-      const response = await fetch(`/api/admin/variants/${variant.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ supplierCostMinor: costMinor, purchaseBatchSize: batchInt }),
-      });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.error ?? 'Kunde inte spara inköpsvillkoren.');
-      }
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Kunde inte spara inköpsvillkoren.');
-    } finally {
-      setBusy(false);
+    const result = await adminRequest(`/api/admin/variants/${variant.id}`, {
+      method: 'PATCH',
+      body: { supplierCostMinor: costMinor, purchaseBatchSize: batchInt },
+      fallbackError: 'Kunde inte spara inköpsvillkoren.',
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
     }
+    router.refresh();
   };
 
   const field =
@@ -826,10 +822,17 @@ export default function FranzenPricing({
   const editedVariants = allVariants.filter(isEdited);
 
   const loadSuggestions = async () => {
-    const response = await fetch('/api/admin/suggestions?scope=franzen');
-    if (!response.ok) return;
-    const body = await response.json();
-    setSuggestions(body.suggestions ?? []);
+    const result = await adminRequest<{ suggestions?: StoredSuggestion[] }>(
+      '/api/admin/suggestions?scope=franzen',
+      { fallbackError: 'Kunde inte hämta förslagen.' }
+    );
+    // Förr kom ett misslyckat svar tillbaka tyst, och listan såg ut som att
+    // ingen hade lagt något förslag.
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setSuggestions(result.data.suggestions ?? []);
     setSuggestionsLoaded(true);
   };
 
@@ -841,17 +844,15 @@ export default function FranzenPricing({
     if (!user) return;
     setSaving(true);
     setError(null);
-    const response = await fetch('/api/admin/suggestions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scope: 'franzen', prices, label: label.trim() || null }),
+    const result = await adminRequest('/api/admin/suggestions', {
+      body: { scope: 'franzen', prices, label: label.trim() || null },
+      fallbackError: 'Kunde inte spara förslaget.',
     });
-    if (response.ok) {
+    if (result.ok) {
       setLabel('');
       await loadSuggestions();
     } else {
-      const body = await response.json().catch(() => ({}));
-      setError(body.error ?? 'Kunde inte spara förslaget.');
+      setError(result.error);
     }
     setSaving(false);
   };
@@ -860,12 +861,12 @@ export default function FranzenPricing({
     if (!mine) return;
     setRemoving(true);
     setError(null);
-    const response = await fetch('/api/admin/suggestions?scope=franzen', { method: 'DELETE' });
-    if (response.ok) await loadSuggestions();
-    else {
-      const body = await response.json().catch(() => ({}));
-      setError(body.error ?? 'Kunde inte ta bort förslaget.');
-    }
+    const result = await adminRequest('/api/admin/suggestions?scope=franzen', {
+      method: 'DELETE',
+      fallbackError: 'Kunde inte ta bort förslaget.',
+    });
+    if (result.ok) await loadSuggestions();
+    else setError(result.error);
     setRemoving(false);
   };
 
@@ -886,23 +887,32 @@ export default function FranzenPricing({
 
     setApplying(true);
     setError(null);
-    try {
-      for (const v of editedVariants) {
-        const response = await fetch(`/api/admin/variants/${v.id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ priceMinor: Math.round(priceOf(v) * 100), priceSource: 'Franzén' }),
-        });
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          throw new Error(body.error ?? `Kunde inte sätta priset för ${v.sku}.`);
-        }
-      }
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Kunde inte sätta priserna.');
-    } finally {
-      setApplying(false);
+    // Varje variant är ett eget anrop. Förr avbröts slingan vid första felet
+    // innan sidan hämtades om: priserna som redan satts gällde för kunden men
+    // sidan visade de gamla. Nu går alla igenom, sidan hämtas alltid om, och
+    // admin får veta vilka som gick och vilka som inte gjorde det.
+    const applied: string[] = [];
+    // Samma fel för flera varianter (oftast nätverket) står en gång.
+    const failed = new Map<string, string[]>();
+    for (const v of editedVariants) {
+      const result = await adminRequest(`/api/admin/variants/${v.id}`, {
+        method: 'PATCH',
+        body: { priceMinor: Math.round(priceOf(v) * 100), priceSource: 'Franzén' },
+        fallbackError: 'Okänt fel.',
+      });
+      if (result.ok) applied.push(v.sku);
+      else failed.set(result.error, [...(failed.get(result.error) ?? []), v.sku]);
+    }
+    setApplying(false);
+    router.refresh();
+    if (failed.size) {
+      const reasons = [...failed].map(([reason, skus]) => `${skus.join(', ')}: ${reason}`);
+      setError(
+        (applied.length
+          ? `Satte ${applied.length} av ${editedVariants.length} priser (${applied.join(', ')}). `
+          : 'Inga priser sattes. ') +
+          `Kunde inte sätta priset för ${reasons.join(' ')}`
+      );
     }
   };
 
@@ -925,24 +935,19 @@ export default function FranzenPricing({
 
     setApplyingBid(`${variant.sku}:${memberUser}`);
     setError(null);
-    try {
-      const response = await fetch(`/api/admin/variants/${variant.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ priceMinor: Math.round(priceSek * 100), priceSource: 'Franzén' }),
-      });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.error ?? `Kunde inte sätta priset för ${variant.sku}.`);
-      }
-      // Reglaget ska stämma med det pris som nu faktiskt gäller.
-      setPrices(prev => ({ ...prev, [variant.sku]: priceSek }));
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : `Kunde inte sätta priset för ${variant.sku}.`);
-    } finally {
-      setApplyingBid(null);
+    const result = await adminRequest(`/api/admin/variants/${variant.id}`, {
+      method: 'PATCH',
+      body: { priceMinor: Math.round(priceSek * 100), priceSource: 'Franzén' },
+      fallbackError: `Kunde inte sätta priset för ${variant.sku}.`,
+    });
+    setApplyingBid(null);
+    if (!result.ok) {
+      setError(result.error);
+      return;
     }
+    // Reglaget ska stämma med det pris som nu faktiskt gäller.
+    setPrices(prev => ({ ...prev, [variant.sku]: priceSek }));
+    router.refresh();
   };
 
   const chip =

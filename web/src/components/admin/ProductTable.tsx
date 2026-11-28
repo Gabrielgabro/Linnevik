@@ -22,6 +22,7 @@ import {
 } from '@/components/admin/ui';
 import { formatMinor } from '@/lib/money';
 import type { ProductListRow } from '@/lib/productsDb';
+import { adminRequest } from '@/lib/adminRequest';
 
 type Filter =
   | 'alla'
@@ -77,21 +78,22 @@ function NewProductForm({ onDone }: { onDone: () => void }) {
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
-    const response = await fetch('/api/admin/products', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title }),
+    const result = await adminRequest<{ product: { handle: string } }>('/api/admin/products', {
+      body: { title },
+      fallbackError: 'Kunde inte skapa produkten.',
     });
-    const data = await response.json().catch(() => ({}));
-    setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte skapa produkten.');
+    if (!result.ok) {
+      setBusy(false);
+      setError(result.error);
       return;
     }
+    // Knappen står kvar som upptagen tills sidan byts. Släpptes den här
+    // skapade ett andra klick under navigeringen en produkt till.
     onDone();
-    router.push(`/admin/products/${data.product.handle}`);
+    router.push(`/admin/products/${result.data.product.handle}`);
   };
 
   return (
@@ -116,7 +118,7 @@ function NewProductForm({ onDone }: { onDone: () => void }) {
         <Button type="submit" disabled={busy || !title.trim()}>
           {busy ? 'Skapar…' : 'Skapa'}
         </Button>
-        <Button type="button" variant="quiet" onClick={() => setOpen(false)}>
+        <Button type="button" variant="quiet" onClick={() => setOpen(false)} disabled={busy}>
           Avbryt
         </Button>
       </div>

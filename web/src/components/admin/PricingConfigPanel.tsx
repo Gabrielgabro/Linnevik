@@ -24,6 +24,7 @@ import { Panel } from '@/components/admin/ui';
 import type { PricingConfigRow } from '@/lib/db/schema';
 import type { PricingModelProduct } from '@/lib/pricingModelData';
 import { DEFAULT_PRICING_CONFIG, type PricingConfig } from '@/lib/pricingRules';
+import { adminRequest } from '@/lib/adminRequest';
 
 type Tier = { minQuantity: number; discountPercent: number };
 type Linear = { startQuantity: number; quantityStep: number; percentPerStep: number; maxPercent: number };
@@ -72,22 +73,18 @@ export default function PricingConfigPanel({
     setError(null);
     setSaved(false);
     setSaving(true);
-    try {
-      const response = await fetch('/api/admin/pricing-config', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ strategy, tiers, linear, orderValue, minimumOrderQuantity }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setError(data.error ?? 'Kunde inte spara.');
-        return;
-      }
-      setSaved(true);
-      router.refresh();
-    } finally {
-      setSaving(false);
+    const result = await adminRequest('/api/admin/pricing-config', {
+      method: 'PATCH',
+      body: { strategy, tiers, linear, orderValue, minimumOrderQuantity },
+      fallbackError: 'Kunde inte spara.',
+    });
+    setSaving(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
     }
+    setSaved(true);
+    router.refresh();
   }
 
   // Lådan nedan ska säga vad som *gäller live*, inte vad som står i formuläret.

@@ -8,7 +8,7 @@
 
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import {
   Button,
   Combobox,
@@ -22,6 +22,7 @@ import {
 import PageHeader from '@/components/admin/ui/PageHeader';
 import { formatMinor, toMinor } from '@/lib/money';
 import type { CollectionListRow, ProductDetail, VariantWithUsage } from '@/lib/productsDb';
+import { adminRequest, NETWORK_ERROR } from '@/lib/adminRequest';
 
 function Panel({
   title,
@@ -57,24 +58,24 @@ function ContentPanel({ detail, suppliers }: { detail: ProductDetail; suppliers:
     setError(null);
     setSaved(false);
     const values = formValues(event.currentTarget);
-    const response = await fetch(`/api/admin/products/${product.id}`, {
+    const result = await adminRequest<{ product?: { handle?: string } }>(`/api/admin/products/${product.id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      body: {
         ...values,
         tags: values.tags,
-      }),
+      },
+      fallbackError: 'Kunde inte spara.',
     });
-    const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte spara.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     setSaved(true);
     // Handlen kan ha ändrats, och då är URL:en vi står på inte längre rätt.
-    if (data.product?.handle && data.product.handle !== product.handle) {
-      router.replace(`/admin/products/${data.product.handle}`);
+    const handle = result.data.product?.handle;
+    if (handle && handle !== product.handle) {
+      router.replace(`/admin/products/${handle}`);
       return;
     }
     router.refresh();
@@ -168,17 +169,31 @@ function ImagePanel({ detail }: { detail: ProductDetail }) {
     if (!file) return;
     setBusy(true);
     setError(null);
+    // React nollar currentTarget när händelsen är avklarad; fältet hämtas ut
+    // innan anropet.
+    const input = event.currentTarget;
     const form = new FormData();
     form.append('file', file);
-    const response = await fetch(`/api/admin/products/${detail.product.id}/images`, {
-      method: 'POST',
-      body: form,
-    });
-    const data = await response.json().catch(() => ({}));
+    // Filen går som multipart, inte JSON, så adminRequest passar inte här.
+    // Nätverksfelet fångas ändå, så att knappen inte står kvar som upptagen.
+    let response: Response | null = null;
+    try {
+      response = await fetch(`/api/admin/products/${detail.product.id}/images`, {
+        method: 'POST',
+        body: form,
+      });
+    } catch {
+      response = null;
+    }
+    const data = response ? await response.json().catch(() => ({})) : {};
     setBusy(false);
-    event.target.value = '';
+    input.value = '';
+    if (!response) {
+      setError(NETWORK_ERROR);
+      return;
+    }
     if (!response.ok) {
-      setError(data.error ?? 'Kunde inte ladda upp bilden.');
+      setError(typeof data.error === 'string' && data.error ? data.error : 'Kunde inte ladda upp bilden.');
       return;
     }
     router.refresh();
@@ -188,14 +203,13 @@ function ImagePanel({ detail }: { detail: ProductDetail }) {
     if (!confirm('Ta bort bilden?')) return;
     setBusy(true);
     setError(null);
-    const response = await fetch(
+    const result = await adminRequest(
       `/api/admin/products/${detail.product.id}/images?imageId=${id}`,
-      { method: 'DELETE' }
+      { method: 'DELETE', fallbackError: 'Kunde inte ta bort bilden.' }
     );
-    const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte ta bort bilden.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     router.refresh();
@@ -210,25 +224,32 @@ function ImagePanel({ detail }: { detail: ProductDetail }) {
 
     setBusy(true);
     setError(null);
-    const response = await fetch(`/api/admin/products/${detail.product.id}/images`, {
+    const result = await adminRequest(`/api/admin/products/${detail.product.id}/images`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ order }),
+      body: { order },
+      fallbackError: 'Kunde inte spara ordningen.',
     });
     setBusy(false);
-    if (!response.ok) {
-      setError('Kunde inte spara ordningen.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     router.refresh();
   };
 
+  // Sparas när fältet lämnas. Förr lästes svaret aldrig, så en alt-text som
+  // inte sparades såg likadan ut som en som gjorde det.
   const saveAlt = async (id: number, altText: string) => {
-    await fetch(`/api/admin/products/${detail.product.id}/images`, {
+    setError(null);
+    const result = await adminRequest(`/api/admin/products/${detail.product.id}/images`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imageId: id, altText }),
+      body: { imageId: id, altText },
+      fallbackError: 'Kunde inte spara alt-texten.',
     });
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
     router.refresh();
   };
 
@@ -461,14 +482,11 @@ function StockHistory({ variantId }: { variantId: number }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/admin/variants/${variantId}/movements`)
-      .then(response => (response.ok ? response.json() : Promise.reject(new Error('fel'))))
-      .then(data => {
-        if (!cancelled) setMovements(data.movements ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setError('Kunde inte hämta lagerhistoriken.');
-      });
+    adminRequest<{ movements?: Movement[] }>(`/api/admin/variants/${variantId}/movements`).then(result => {
+      if (cancelled) return;
+      if (result.ok) setMovements(result.data.movements ?? []);
+      else setError('Kunde inte hämta lagerhistoriken.');
+    });
     return () => {
       cancelled = true;
     };
@@ -556,10 +574,10 @@ function VariantRow({
       setError('Inköpspriset måste vara ett tal.');
       return;
     }
-    const response = await fetch(`/api/admin/variants/${variant.id}`, {
+    const result = await adminRequest(`/api/admin/variants/${variant.id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      fallbackError: 'Kunde inte spara.',
+      body: {
         sku: values.sku,
         priceMinor,
         inventoryQuantity: values.inventoryQuantity,
@@ -573,14 +591,13 @@ function VariantRow({
         availableForSale: values.availableForSale === 'on',
         active: values.active === 'on',
         optionValues,
-      }),
+      },
     });
-    const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte spara.');
+    if (!result.ok) {
+      setError(result.error);
       // Ett vägrat lager sparar ändå resten, så sidan ska visa det som sparats.
-      if (response.status === 409) router.refresh();
+      if (result.status === 409) router.refresh();
       return;
     }
     setOpen(false);
@@ -591,11 +608,13 @@ function VariantRow({
     if (!confirm(`Ta bort ${variant.sku}?`)) return;
     setBusy(true);
     setError(null);
-    const response = await fetch(`/api/admin/variants/${variant.id}`, { method: 'DELETE' });
-    const data = await response.json().catch(() => ({}));
+    const result = await adminRequest(`/api/admin/variants/${variant.id}`, {
+      method: 'DELETE',
+      fallbackError: 'Kunde inte ta bort varianten.',
+    });
     setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte ta bort varianten.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     router.refresh();
@@ -836,10 +855,9 @@ function NewVariant({ productId }: { productId: number }) {
       setError(OPTION_ERROR);
       return;
     }
-    const response = await fetch(`/api/admin/products/${productId}/variants`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const result = await adminRequest(`/api/admin/products/${productId}/variants`, {
+      fallbackError: 'Kunde inte skapa varianten.',
+      body: {
         sku: values.sku,
         priceMinor: toMinor(values.price),
         inventoryQuantity: values.inventoryQuantity || 0,
@@ -850,12 +868,11 @@ function NewVariant({ productId }: { productId: number }) {
         inventoryTracked: values.inventoryTracked === 'on',
         availableForSale: values.availableForSale === 'on',
         optionValues,
-      }),
+      },
     });
-    const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte skapa varianten.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     setOpen(false);
@@ -936,18 +953,17 @@ function CollectionPanel({
     }
     setBusy(true);
     setError(null);
-    const response = await fetch(`/api/admin/products/${detail.product.id}`, {
+    const result = await adminRequest(`/api/admin/products/${detail.product.id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      body: {
         collectionIds: [...selected],
         primaryCollectionId: primary,
-      }),
+      },
+      fallbackError: 'Kunde inte spara kategorierna.',
     });
-    const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte spara kategorierna.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     router.refresh();
@@ -1025,24 +1041,37 @@ function VariantList({
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  // Varje flytt räknas fram ur listan som den står på sidan. Två snabba klick
+  // hade annars skickat två ordningar byggda på samma gamla lista, och den
+  // som kom sist hade vunnit. Pilarna låses därför tills svaret kommit och
+  // sidan hämtats om med den nya ordningen (transitionen håller i tills dess).
+  const [moving, setMoving] = useState(false);
+  const movingRef = useRef(false);
+  const [refreshing, startRefresh] = useTransition();
+  const locked = moving || refreshing;
 
   const move = async (index: number, direction: -1 | 1) => {
+    if (movingRef.current || refreshing) return;
     const order = detail.variants.map(variant => variant.id);
     const target = index + direction;
     if (target < 0 || target >= order.length) return;
     [order[index], order[target]] = [order[target], order[index]];
 
+    movingRef.current = true;
+    setMoving(true);
     setError(null);
-    const response = await fetch(`/api/admin/products/${detail.product.id}/variants`, {
+    const result = await adminRequest(`/api/admin/products/${detail.product.id}/variants`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ order }),
+      body: { order },
+      fallbackError: 'Kunde inte spara ordningen.',
     });
-    if (!response.ok) {
-      setError('Kunde inte spara ordningen.');
+    movingRef.current = false;
+    setMoving(false);
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
-    router.refresh();
+    startRefresh(() => router.refresh());
   };
 
   return (
@@ -1054,8 +1083,8 @@ function VariantList({
             variant={variant}
             landedCostSek={landedCostSek}
             onMove={direction => move(index, direction)}
-            canMoveUp={index > 0}
-            canMoveDown={index < detail.variants.length - 1}
+            canMoveUp={!locked && index > 0}
+            canMoveDown={!locked && index < detail.variants.length - 1}
           />
         ))}
       </ul>
@@ -1134,15 +1163,14 @@ function DangerPanel({ detail }: { detail: ProductDetail }) {
     if (confirmText && !confirm(confirmText)) return;
     setBusy(true);
     setError(null);
-    const response = await fetch(`/api/admin/products/${product.id}`, {
+    const result = await adminRequest(`/api/admin/products/${product.id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
+      body: { status },
+      fallbackError: 'Kunde inte ändra status.',
     });
-    const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte ändra status.');
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     router.refresh();
@@ -1164,11 +1192,13 @@ function DangerPanel({ detail }: { detail: ProductDetail }) {
 
     setBusy(true);
     setError(null);
-    const response = await fetch(`/api/admin/products/${product.id}`, { method: 'DELETE' });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
+    const result = await adminRequest(`/api/admin/products/${product.id}`, {
+      method: 'DELETE',
+      fallbackError: 'Kunde inte radera produkten.',
+    });
+    if (!result.ok) {
       setBusy(false);
-      setError(data.error ?? 'Kunde inte radera produkten.');
+      setError(result.error);
       return;
     }
     router.replace('/admin/products');
@@ -1222,16 +1252,21 @@ function DuplicateButton({ productId }: { productId: number }) {
   const [error, setError] = useState<string | null>(null);
 
   const duplicate = async () => {
+    if (busy) return;
     setBusy(true);
     setError(null);
-    const response = await fetch(`/api/admin/products/${productId}/duplicate`, { method: 'POST' });
-    const data = await response.json().catch(() => ({}));
-    setBusy(false);
-    if (!response.ok) {
-      setError(data.error ?? 'Kunde inte kopiera produkten.');
+    const result = await adminRequest<{ product: { handle: string } }>(
+      `/api/admin/products/${productId}/duplicate`,
+      { method: 'POST', fallbackError: 'Kunde inte kopiera produkten.' }
+    );
+    if (!result.ok) {
+      setBusy(false);
+      setError(result.error);
       return;
     }
-    router.push(`/admin/products/${data.product.handle}`);
+    // Knappen står kvar som upptagen tills sidan byts. Släpptes den här
+    // gjorde ett andra klick under navigeringen en kopia till.
+    router.push(`/admin/products/${result.data.product.handle}`);
   };
 
   return (
