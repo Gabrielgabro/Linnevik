@@ -398,7 +398,7 @@ export async function updateProduct(id: number, patch: ProductInput): Promise<Pr
  */
 export type ProductRemoval =
   | { removable: true; variantCount: number; imageCount: number }
-  | { removable: false; reason: 'sold'; message: string };
+  | { removable: false; reason: 'sold' | 'in_cart'; message: string };
 
 export async function productRemoval(id: number): Promise<ProductRemoval> {
   const db = getDb();
@@ -415,6 +415,23 @@ export async function productRemoval(id: number): Promise<ProductRemoval> {
       message:
         'Produkten finns på en eller flera ordrar och kan inte raderas — ordern ska gå att läsa i ' +
         'efterhand. Arkivera den i stället: då försvinner den från sajten men historiken är kvar.',
+    };
+  }
+
+  // §1.10: en variant i en varukorg går inte att radera, och inte heller
+  // produkten den hör till. Förr tömdes kundernas korgrader i tysthet.
+  const [{ inCart }] = await db
+    .select({ inCart: sql<number>`count(*)::int` })
+    .from(cartItems)
+    .innerJoin(productVariants, eq(productVariants.id, cartItems.variantId))
+    .where(eq(productVariants.productId, id));
+  if (inCart > 0) {
+    return {
+      removable: false,
+      reason: 'in_cart',
+      message:
+        'Produkten ligger i en kundkorg och kan inte raderas just nu. Arkivera den i stället: ' +
+        'då försvinner den från sajten och kan inte köpas.',
     };
   }
 
@@ -454,16 +471,6 @@ export async function deleteProduct(id: number): Promise<{ imageUrls: string[] }
     .select({ url: productImages.url })
     .from(productImages)
     .where(eq(productImages.productId, id));
-
-  await db.execute(sql`
-    with removed as (
-      delete from cart_items
-      where variant_id in (select id from product_variants where product_id = ${id})
-      returning cart_id
-    )
-    update carts set version = version + 1, updated_at = now()
-    where id in (select distinct cart_id from removed)
-  `);
 
   await db.delete(productVariants).where(eq(productVariants.productId, id));
   await db.delete(products).where(eq(products.id, id));

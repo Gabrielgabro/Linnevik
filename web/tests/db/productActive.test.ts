@@ -46,3 +46,23 @@ describe('produktens status och active', () => {
     expect(await state(created.id)).toEqual({ status: 'active', active: true });
   });
 });
+
+describe('radera produkt', () => {
+  it('vägras när en variant ligger i en kundkorg (§1.10, K10)', async () => {
+    const { createOwnedCart, setOwnedCartItem, getOwnedCart } = await import('@/lib/cartDb');
+    const { createVariant, deleteProduct } = await import('@/lib/productsDb');
+    const product = await createProduct({ title: `Korg ${Date.now()}`, status: 'active' });
+    const variant = await createVariant(product.id, {
+      sku: `KORG-${Date.now()}`,
+      priceMinor: 10_000,
+      inventoryTracked: false,
+      availableForSale: true,
+      optionValues: [{ name: 'Storlek', value: 'En' }],
+    });
+    const cart = await createOwnedCart();
+    await setOwnedCartItem(cart.id, variant.id, 1);
+
+    await expect(deleteProduct(product.id)).rejects.toThrow('ligger i en kundkorg');
+    expect((await getOwnedCart(cart.id))!.lines).toHaveLength(1);
+  });
+});
