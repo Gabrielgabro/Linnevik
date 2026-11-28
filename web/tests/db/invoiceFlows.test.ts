@@ -67,7 +67,12 @@ beforeEach(() => {
   sent.length = 0;
 });
 
+// Varje testfaktura är en egen inskickning. Två likadana inom två minuter
+// avvisas som en dubblett (§10.9).
+let serial = 0;
+
 async function manualInvoice(quantity = 5) {
+  serial += 1;
   return createManualInvoice(
     {
       clientId,
@@ -83,7 +88,7 @@ async function manualInvoice(quantity = 5) {
       shipping: { mode: 'manual', name: 'Frakt', amountMinor: 9_900 },
       daysUntilDue: 30,
       memo: '',
-      note: '',
+      note: `Testfaktura ${serial}`,
     },
     'Gabriel'
   );

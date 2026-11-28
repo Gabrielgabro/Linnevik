@@ -1042,6 +1042,14 @@ export async function createFulfillment(input: {
   return fulfillmentId;
 }
 
+/** Ett fel admin kan rätta själv: fel rad eller för många enheter (§8.10). */
+export class OrderReturnError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OrderReturnError';
+  }
+}
+
 /**
  * Returnerade enheter — separat från en Stripe-återbetalning, som bara rör
  * pengar. `restock` avgör om enheterna går tillbaka till säljbart saldo.
@@ -1053,17 +1061,22 @@ export async function returnOrderItems(input: {
   actor: string;
   note?: string | null;
 }): Promise<void> {
-  if (!input.items.length) throw new Error('Välj minst en rad att returnera.');
+  if (!input.items.length) throw new OrderReturnError('Välj minst en rad att returnera.');
   const requested = new Map<number, number>();
   for (const item of input.items) {
     if (!Number.isInteger(item.quantity) || item.quantity < 1) {
-      throw new Error('Antalen att returnera måste vara hela tal större än noll.');
+      throw new OrderReturnError('Antalen att returnera måste vara hela tal större än noll.');
     }
     requested.set(item.orderItemId, (requested.get(item.orderItemId) ?? 0) + item.quantity);
   }
   const items = [...requested].map(([orderItemId, quantity]) => ({ orderItemId, quantity }));
   const payload = JSON.stringify(items);
   const movementType = input.restock ? 'return' : 'return_no_restock';
+  // Varje parameter bär sin typ. `jsonb_build_object` tar vilka typer som
+  // helst, så en otypad parameter där fäller hela satsen: "could not determine
+  // data type of parameter". Så föll varje retur (stresstest 2026-11-28).
+  const restock = sql`${input.restock}::boolean`;
+  const note = sql`${input.note ?? null}::text`;
   const result = await getDb().execute(sql`
     with locked_order as materialized (
       select id from orders where id = ${input.orderId} for update
@@ -1100,14 +1113,14 @@ export async function returnOrderItems(input: {
       insert into order_item_returns (
         order_id, order_item_id, quantity, restock, actor, note
       )
-      select ${input.orderId}, order_item_id, quantity, ${input.restock},
-             ${input.actor}, ${input.note ?? null}
+      select ${input.orderId}, order_item_id, quantity, ${restock},
+             ${input.actor}, ${note}
       from accepted
       returning id, order_item_id, quantity
     ), stock_by_variant as materialized (
       select variant_id, sum(quantity)::int as quantity
       from accepted
-      where ${input.restock} and inventory_tracked
+      where ${restock} and inventory_tracked
       group by variant_id
     ), updated_variants as (
       update product_variants pv
@@ -1118,20 +1131,19 @@ export async function returnOrderItems(input: {
         variant_id, type, quantity, order_id, order_item_id, actor, note
       )
       select variant_id, ${movementType}, quantity, ${input.orderId}, order_item_id,
-             ${input.actor}, ${input.note ?? null}
+             ${input.actor}, ${note}
       from accepted where inventory_tracked and exists (select 1 from inserted_returns)
       returning id
     ), event as (
       insert into order_events (order_id, kind, actor, detail)
       select ${input.orderId}, 'inventory.returned', ${input.actor},
-             jsonb_build_object('items', ${payload}::jsonb, 'restock', ${input.restock},
-                                'note', ${input.note ?? null}::text)
+             jsonb_build_object('items', ${payload}::jsonb, 'restock', ${restock}, 'note', ${note})
       from validation where ok
       returning id
     )
     select id from event
   `);
   if (!result.rows.length) {
-    throw new Error('Det går inte att returnera fler än som har levererats och inte redan returnerats.');
+    throw new OrderReturnError('Det går inte att returnera fler än som har levererats och inte redan returnerats.');
   }
 }

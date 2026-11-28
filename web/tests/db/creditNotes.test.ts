@@ -76,7 +76,12 @@ beforeAll(async () => {
   variantId = variant.id;
 });
 
+// Varje testfaktura är en egen inskickning. Två likadana inom två minuter
+// avvisas som en dubblett (§10.9).
+let serial = 0;
+
 async function paidInvoiceOrder() {
+  serial += 1;
   const result = await createManualInvoice(
     {
       clientId,
@@ -92,7 +97,7 @@ async function paidInvoiceOrder() {
       shipping: { mode: 'none' },
       daysUntilDue: 30,
       memo: '',
-      note: '',
+      note: `Testfaktura ${serial}`,
     },
     'Gabriel'
   );

@@ -235,7 +235,8 @@ export async function registerBankPayment(input: {
   }
 
   // Två samtidiga klick når båda hit. Spåret skrivs en gång, och
-  // `markOrderPaid` gör ordern betald en gång.
+  // `markOrderPaid` gör ordern betald en gång: den som inte gjorde det
+  // avvisas nedan.
   await getDb().execute(sql`
     insert into order_events (order_id, kind, actor, detail)
     select ${order.id}, 'payment.bank_registered', ${input.actor}, ${JSON.stringify({
@@ -271,7 +272,13 @@ export async function registerBankPayment(input: {
     actor: input.actor,
     paidOn: paidOn.date,
   });
-  const emailed = paid.newlyPaid ? await sendOrderConfirmation(order.stripeSessionId) : false;
+  // Ett annat klick hann före och gjorde ordern betald. Förr svarade varje
+  // samtidigt klick "registrerad", och Aktivitet fick en rad per klick
+  // (stresstest 2026-11-28). Betalningen registreras en gång (§9.9).
+  if (!paid.newlyPaid) {
+    return refuse(409, 'Betalningen är redan registrerad. Ladda om sidan.');
+  }
+  const emailed = await sendOrderConfirmation(order.stripeSessionId);
 
   if (assessment.kind === 'over') {
     await raiseAlert({
@@ -289,6 +296,6 @@ export async function registerBankPayment(input: {
     });
   }
 
-  return { ok: true, orderId: order.id, assessment, newlyPaid: paid.newlyPaid, emailed, stockReady: paid.stockReady };
+  return { ok: true, orderId: order.id, assessment, newlyPaid: true, emailed, stockReady: paid.stockReady };
 }
 

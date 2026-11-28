@@ -10,9 +10,11 @@
  * styckpris och egen frakt, och inget webbkonto skapas (§10.8).
  */
 
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { clientContacts, clients, customers, orderEvents, products, productVariants } from '@/lib/db/schema';
+import { isMadeToOrder } from '@/lib/cartRules';
 import { getPricingConfig } from '@/lib/pricing';
 import { priceOrder } from '@/lib/pricingRules';
 import { landedCostMinorForSku } from '@/lib/landedCostLookup';
@@ -228,7 +230,7 @@ async function priceLines(lines: ManualInvoiceLineInput[]): Promise<ManualQuoteL
       sku: row.sku,
       listPriceMinor: row.listPriceMinor,
       quantity: line.quantity,
-      isMto: row.tags?.includes('MTO') ?? false,
+      isMto: isMadeToOrder(row.tags),
       landedCostMinor: landedCostMinorForSku(row.sku),
     }))
   );
@@ -302,6 +304,41 @@ export type ManualInvoiceResult = {
   emailed: boolean;
 };
 
+/** Så länge avvisas en likadan inskickning (§10.9). */
+const DUPLICATE_WINDOW_MINUTES = 2;
+
+/**
+ * Tar anspråk på inskickningen, eller avvisar den om en likadan redan har
+ * skapat en faktura de senaste två minuterna (§10.9, `drizzle/0052`).
+ *
+ * Nyckeln är allt som hamnar på fakturan. Två flikar med samma formulär, ett
+ * dubbelklick och ett omsänt anrop ger alla samma nyckel, och bara den första
+ * skriver raden. Ändrar admin något, till exempel meddelandet, är det en ny
+ * inskickning.
+ */
+async function claimSubmission(input: ManualInvoiceInput, actor: string): Promise<string> {
+  const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+  const claimed = await getDb().execute(sql`
+    insert into manual_invoice_claims (fingerprint, actor) values (${fingerprint}, ${actor})
+    on conflict (fingerprint) do update
+      set actor = excluded.actor, order_id = null, created_at = now()
+      where manual_invoice_claims.created_at < now() - make_interval(mins => ${DUPLICATE_WINDOW_MINUTES})
+    returning fingerprint
+  `);
+  if (claimed.rows.length) return fingerprint;
+
+  const existing = await getDb().execute(sql`
+    select order_id from manual_invoice_claims where fingerprint = ${fingerprint}
+  `);
+  const orderId = (existing.rows[0] as { order_id: number | null } | undefined)?.order_id;
+  throw new ManualInvoiceError(
+    orderId
+      ? `En likadan faktura skapades alldeles nyss, på order #${orderId}. Ska företaget ha två likadana fakturor, vänta ${DUPLICATE_WINDOW_MINUTES} minuter och skapa den igen.`
+      : 'En likadan faktura håller redan på att skapas. Titta i orderlistan om en stund.',
+    409
+  );
+}
+
 /**
  * Skapar ordern, reserverar lagret, gör fakturan och mejlar den.
  *
@@ -347,6 +384,14 @@ export async function createManualInvoice(input: ManualInvoiceInput, actor: stri
     stripeProductId: null,
   }));
 
+  // Efter alla kontroller, före första skrivningen: ett fel admin kan rätta
+  // ska inte låsa nästa försök.
+  const claim = await claimSubmission(input, actor);
+  const releaseClaim = () =>
+    getDb()
+      .execute(sql`delete from manual_invoice_claims where fingerprint = ${claim}`)
+      .catch(error => console.error('[ManualInvoice] Could not release the submission claim:', error));
+
   let orderId: number | null = null;
   let issued = false;
   try {
@@ -355,6 +400,9 @@ export async function createManualInvoice(input: ManualInvoiceInput, actor: stri
       shipping: quote.shipping,
       vat: { mode: 'explicit', bps: vatBps(), rateId: null },
     });
+    await getDb().execute(sql`
+      update manual_invoice_claims set order_id = ${orderId} where fingerprint = ${claim}
+    `);
 
     // Lagret hålls tills fakturan är betald eller ordern avbokad (§3.3, §10.7).
     if (!(await reserveOrderStockStrict(orderId, 'admin_invoice', null))) {
@@ -419,6 +467,9 @@ export async function createManualInvoice(input: ManualInvoiceInput, actor: stri
         console.error('[ManualInvoice] Failed to release pending order:', cleanupError);
       });
     }
+    // Ingen faktura blev till: anspråket släpps så att admin kan försöka igen
+    // direkt. Med en utfärdad faktura står det kvar och stoppar en dubblett.
+    if (!issued) await releaseClaim();
     throw error;
   }
 }
