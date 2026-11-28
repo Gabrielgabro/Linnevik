@@ -7,7 +7,8 @@ import ProductCard from "@/components/ProductCard";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import BreadcrumbJsonLd from "@/components/BreadcrumbJsonLd";
 import { LocaleLink } from "@/components/LocaleLink";
-import { notFound, permanentRedirect } from "next/navigation";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
+import { handleInOtherLanguage } from "@/lib/catalogDb";
 import { resolveHandleRedirect } from "@/lib/redirectsDb";
 import { getTranslations } from "@/lib/i18n";
 import { normalizeLocale } from "@/lib/i18n";
@@ -103,6 +104,9 @@ export default async function CollectionPage({ params, searchParams }: Props) {
     if (!result) {
         const moved = await resolveHandleRedirect('collection', handle, locale);
         if (moved) permanentRedirect(`/${locale}${moved}`);
+        // Det andra språkets adress, till exempel efter ett språkbyte.
+        const translated = await handleInOtherLanguage('collection', handle, locale);
+        if (translated) redirect(`/${locale}/collections/${translated}`);
         notFound();
     }
 

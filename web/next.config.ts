@@ -25,7 +25,8 @@ const contentSecurityPolicy = [
     "img-src 'self' data: blob: https://*.public.blob.vercel-storage.com https://www.googletagmanager.com https://www.google-analytics.com",
     "font-src 'self' data:",
     "connect-src 'self' https://api.stripe.com https://va.vercel-scripts.com https://vitals.vercel-insights.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com",
-    "frame-src https://js.stripe.com https://hooks.stripe.com",
+    // 'self' för Econa-sidan, som visar sin pdf i en iframe från vår egen adress.
+    "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "upgrade-insecure-requests",
@@ -102,6 +103,16 @@ const nextConfig: NextConfig = {
                         key: 'Strict-Transport-Security',
                         value: 'max-age=63072000; includeSubDomains; preload',
                     },
+                ],
+            },
+            {
+                // Econa-pdf:en visas i en iframe på vår egen sida. Den får
+                // därför ramas in av oss själva, och bara av oss. Står sist:
+                // när två regler sätter samma huvud gäller den sista.
+                source: '/api/pdf/econa',
+                headers: [
+                    { key: 'Content-Security-Policy', value: "default-src 'none'; frame-ancestors 'self'" },
+                    { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
                 ],
             },
         ];

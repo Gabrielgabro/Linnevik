@@ -18,6 +18,10 @@ function SamplesPageContent() {
     const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
     const [variantSelections, setVariantSelections] = useState<Map<string, string>>(new Map());
     const [loading, setLoading] = useState(true);
+    // Ett avbrutet anrop är inte en tom katalog. Sidan säger det och låter
+    // besökaren försöka igen (stresstest 2026-11-28).
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const router = useRouter();
     const searchParams = useSearchParams();
 
@@ -30,10 +34,12 @@ function SamplesPageContent() {
             })
             .then(data => {
                 setProducts(Array.isArray(data) ? data : []);
+                setLoadFailed(false);
                 setLoading(false);
             })
             .catch(err => {
                 console.error('Failed to load products:', err);
+                setLoadFailed(true);
                 setLoading(false);
             });
 
@@ -72,7 +78,7 @@ function SamplesPageContent() {
                 });
             }
         }
-    }, [locale, searchParams]);
+    }, [locale, searchParams, attempt]);
 
     const toggleProduct = (productId: string) => {
         const newSelected = new Set(selectedProducts);
@@ -155,7 +161,21 @@ function SamplesPageContent() {
             {/* Products Grid */}
             <section className="py-12 px-6">
                 <div className="max-w-6xl mx-auto">
-                    {products.length === 0 ? (
+                    {loadFailed ? (
+                        <div className="text-center py-16" role="alert">
+                            <p className="text-secondary text-lg">{t.samples.messages.loadFailed}</p>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setLoading(true);
+                                    setAttempt(current => current + 1);
+                                }}
+                                className="mt-6 rounded-xl bg-[#0B3D2E] px-6 py-2.5 font-semibold text-white hover:bg-[#145C45]"
+                            >
+                                {t.samples.messages.retry}
+                            </button>
+                        </div>
+                    ) : products.length === 0 ? (
                         <div className="text-center py-16">
                             <p className="text-secondary text-lg">{t.samples.grid.empty}</p>
                         </div>

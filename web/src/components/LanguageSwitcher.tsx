@@ -1,6 +1,6 @@
 'use client';
 
-import type { ComponentType } from 'react';
+import { useRef, useState, type ComponentType } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import { SUPPORTED_LANGUAGES } from '@/lib/languageConfig';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -36,6 +36,11 @@ export default function LanguageSwitcher({ variant = 'header' }: LanguageSwitche
   const { locale: currentLang } = useLocale();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  // Menyn öppnas av muspekaren (hover), av tangentbordet (fokus, Enter) och
+  // av ett tryck. Förr fanns bara hover, och den som tabbade dit kom aldrig
+  // åt språken (stresstest 2026-11-28).
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const flagMap: Partial<Record<Language, ComponentType>> = {
     sv: FlagSE,
@@ -86,25 +91,46 @@ export default function LanguageSwitcher({ variant = 'header' }: LanguageSwitche
   const CurrentFlag = currentLanguage?.flag;
 
   return (
-    <div className="relative group">
+    <div
+      ref={menuRef}
+      className="relative group"
+      onKeyDown={event => {
+        if (event.key !== 'Escape') return;
+        setOpen(false);
+        // Fokus i menyn håller den öppen via `focus-within`.
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      }}
+      onBlur={event => {
+        if (!menuRef.current?.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
-        className="flex items-center gap-2 px-3 py-2 rounded-full text-secondary hover-surface focus:outline-none transition-colors"
+        type="button"
+        className="flex items-center gap-2 px-3 py-2 rounded-full text-secondary hover-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-current transition-colors"
         aria-label="Change language"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen(current => !current)}
       >
-        <span className="opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+        <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-200">
           {CurrentFlag && <CurrentFlag />}
         </span>
         <span className="text-sm font-medium">{currentLanguage?.code.toUpperCase()}</span>
       </button>
 
-      <div className="absolute right-0 mt-1 py-1 bg-white dark:bg-gray-800 rounded-lg shadow-lg ring-1 ring-black/5 dark:ring-white/10 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 min-w-[140px]">
+      <div
+        className={`absolute right-0 mt-1 py-1 bg-white dark:bg-gray-800 rounded-lg shadow-lg ring-1 ring-black/5 dark:ring-white/10 group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-200 min-w-[140px] ${open ? 'opacity-100 visible' : 'opacity-0 invisible'}`}
+      >
         {languages.map((lang) => {
           const Flag = lang.flag;
           return (
             <Link
               key={lang.code}
               href={getLocalizedPath(lang.code)}
-              onClick={() => persistLocaleChoice(lang.code)}
+              onClick={() => {
+                persistLocaleChoice(lang.code);
+                setOpen(false);
+              }}
               className={`w-full text-left px-4 py-2 text-sm flex items-center gap-3 transition-colors ${
                 currentLang === lang.code
                   ? 'bg-gray-50 dark:bg-gray-700 text-primary font-medium'

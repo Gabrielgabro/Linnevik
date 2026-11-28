@@ -42,6 +42,7 @@ export async function getProductBreadcrumb(
     .select({
       id: collections.id,
       handle: collections.handle,
+      handleEn: collections.handleEn,
       titleSv: collections.titleSv,
       titleEn: collections.titleEn,
       parentId: collections.parentId,
@@ -69,6 +70,7 @@ export async function getProductBreadcrumb(
       .select({
         id: collections.id,
         handle: collections.handle,
+        handleEn: collections.handleEn,
         titleSv: collections.titleSv,
         titleEn: collections.titleEn,
         parentId: collections.parentId,
@@ -83,7 +85,11 @@ export async function getProductBreadcrumb(
     parentId = parent[0].parentId;
   }
 
-  return chain.map(row => ({ handle: row.handle, title: titleFor(row, locale) }));
+  // Smulan länkar till kategorins adress på sidans språk (§1.12).
+  return chain.map(row => ({
+    handle: (locale === 'en' && row.handleEn) || row.handle,
+    title: titleFor(row, locale),
+  }));
 }
 
 export type CatalogCollection = {
@@ -221,9 +227,15 @@ function toProductCard(row: ProductCardRow, locale: Language): CatalogProductCar
 }
 
 /** Active products for storefront shelves and the sample picker. */
+/**
+ * Produktkort i bokstavsordning. `limit: null` ger alla aktiva produkter: det
+ * är vad provväljaren behöver, eftersom varje aktiv produkt går att beställa
+ * prov på (§14.4). Med ett tak på 100 föll resten bort utan ett ord
+ * (stresstest 2026-11-28).
+ */
 export async function listCatalogProductCards(
   locale: Language,
-  limit = 100
+  limit: number | null = 100
 ): Promise<CatalogProductCard[]> {
   if (!catalogConfigured()) return [];
   const rows = await getDb().execute(sql`
@@ -242,7 +254,7 @@ export async function listCatalogProductCards(
     ) price on true
     where p.status = 'active'
     order by p.title asc
-    limit ${Math.max(1, Math.min(limit, 250))}
+    limit ${limit === null ? null : Math.max(1, Math.min(limit, 250))}::bigint
   `);
   return (rows.rows as ProductCardRow[]).map(row => toProductCard(row, locale));
 }
@@ -448,6 +460,8 @@ type VariantRow = {
   order_increment: number;
   purchasable: boolean;
   sold_out: boolean;
+  /** Säljbart lager, eller `null` utan lagerföring. */
+  available: number | null;
 };
 
 /**
@@ -500,6 +514,34 @@ export function strictestRule(values: number[]): number | null {
   return strictest > 1 ? strictest : null;
 }
 
+/**
+ * Adressen på `locale` för en produkt eller kategori som anropades med det
+ * andra språkets adress, eller `null`.
+ *
+ * Språkväljaren byter bara språket i adressen, och varukorgen, gamla länkar
+ * och inklistrade adresser gör likadant. `/en/products/frottehandduk-nevada`
+ * gav då 404 fast produkten finns på `/en/products/terry-towel-nevada`
+ * (stresstest 2026-11-28). Läses bara vid en miss, som `resolveHandleRedirect`.
+ */
+export async function handleInOtherLanguage(
+  kind: 'product' | 'collection',
+  handle: string,
+  locale: Language
+): Promise<string | null> {
+  if (!catalogConfigured()) return null;
+  const table = kind === 'product' ? sql`products` : sql`collections`;
+  const live = kind === 'product' ? sql`status = 'active'` : sql`active`;
+  const result = await getDb().execute(sql`
+    select handle, handle_en from ${table}
+     where ${locale === 'en' ? sql`handle = ${handle}` : sql`handle_en = ${handle}`} and ${live}
+     limit 1
+  `);
+  const row = result.rows[0] as { handle: string; handle_en: string | null } | undefined;
+  if (!row) return null;
+  const target = locale === 'en' ? row.handle_en || row.handle : row.handle;
+  return target === handle ? null : target;
+}
+
 /** Produkten för /products/[handle]. `null` betyder 404. */
 export async function getCatalogProduct(
   handle: string,
@@ -534,7 +576,8 @@ export async function getCatalogProduct(
     select id, sku, option_values, option_values_en, price_minor, currency,
            minimum_order_quantity, order_increment,
            active and available_for_sale and ${IN_STOCK} as purchasable,
-           active and available_for_sale and not ${IN_STOCK} as sold_out
+           active and available_for_sale and not ${IN_STOCK} as sold_out,
+           case when inventory_tracked then inventory_quantity - inventory_reserved end as available
       from product_variants
      where product_id = ${row.id}
      -- Ordningen sätts i /admin. Id:t är andrahandsval, så att två varianter
@@ -590,6 +633,8 @@ export async function getCatalogProduct(
           sku: variant.sku,
           minimumOrderQuantity: variant.minimum_order_quantity ?? null,
           orderIncrement: variant.order_increment ?? null,
+          // Taket för antalsfältet (§5.4). `null` utan lagerföring.
+          availableQuantity: variant.available === null ? null : Number(variant.available),
         },
       })),
     },

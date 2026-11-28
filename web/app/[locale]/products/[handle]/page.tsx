@@ -3,15 +3,16 @@ import ProductForm from '@/components/ProductForm';
 import Breadcrumbs from '@/components/Breadcrumbs';
 import { Metadata } from 'next';
 
-import { getCatalogProduct, getProductBreadcrumb } from '@/lib/catalogDb';
+import { getCatalogProduct, getProductBreadcrumb, handleInOtherLanguage } from '@/lib/catalogDb';
 import { getPricingConfig } from '@/lib/pricing';
 import { isClientComputable } from '@/lib/pricingRules';
+import { isMadeToOrder } from '@/lib/cartRules';
 import { getHreflang } from '@/lib/metadata';
 import { SITE_URL, getSiteUrl, getCanonicalUrl } from '@/lib/metadata';
 import { normalizeLocale, getTranslations } from '@/lib/i18n';
 import JsonLd from '@/components/JsonLd';
 import BreadcrumbJsonLd from '@/components/BreadcrumbJsonLd';
-import { notFound, permanentRedirect } from 'next/navigation';
+import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import { resolveHandleRedirect } from '@/lib/redirectsDb';
 
 // Produktsidorna renderas vid första besöket och cachas sedan (ISR). Ingen
@@ -111,6 +112,9 @@ export default async function ProductPage({ params }: Props) {
     if (!product) {
         const moved = await resolveHandleRedirect('product', handle, locale);
         if (moved) permanentRedirect(`/${locale}${moved}`);
+        // Det andra språkets adress, till exempel efter ett språkbyte.
+        const translated = await handleInOtherLanguage('product', handle, locale);
+        if (translated) redirect(`/${locale}/products/${translated}`);
         notFound();
     }
 
@@ -121,10 +125,9 @@ export default async function ProductPage({ params }: Props) {
     // lager. Se getCatalogProduct.
     const variants = product.variants.edges.map(e => e.node);
     const { moq, packSize } = product;
-    const hasMTOTag = product.tags.includes('MTO');
-    // Kan inte säljas styckvis — bara prov och en priskalkyl, aldrig
-    // "Lägg i varukorgen". Se cartDb.ts requireVariant för samma spärr i korgen.
-    const hasSampleOnlyTag = product.tags.includes('SAMPLE_ONLY');
+    // Beställningsvara: `MTO` och `SAMPLE_ONLY` betyder samma sak (§2.1). Går
+    // aldrig i varukorgen, bara prov och en prisuppskattning efter antal.
+    const hasMTOTag = isMadeToOrder(product.tags);
 
     // Samma prislogik som korgen och kassan räknar med, skickad ned så att
     // förhandsvisningen inte kan gå isär från det som debiteras. Kräver logiken
@@ -185,22 +188,16 @@ export default async function ProductPage({ params }: Props) {
 
                     {/* Product info */}
                     <div className="space-y-8">
-                        {/* Title and SKU */}
-                        <div className="space-y-2">
-                            <h1 className="text-4xl lg:text-5xl font-bold text-primary leading-tight">{product.title}</h1>
-                            {variants[0]?.sku && (
-                                <p className="text-sm text-secondary">SKU: {variants[0].sku}</p>
-                            )}
-                        </div>
+                        <h1 className="text-4xl lg:text-5xl font-bold text-primary leading-tight">{product.title}</h1>
 
-                        {/* Product Form */}
+                        {/* Product Form. Artikelnumret står överst i formuläret,
+                            eftersom det följer den valda varianten (§1.8). */}
                         <ProductForm
                             options={product.options}
                             variants={variants}
                             moq={moq}
                             packSize={packSize}
                             hasMTOTag={hasMTOTag}
-                            hasSampleOnlyTag={hasSampleOnlyTag}
                             productId={product.id}
                             pricingConfig={clientPricingConfig}
                         />

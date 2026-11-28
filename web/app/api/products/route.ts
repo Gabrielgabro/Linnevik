@@ -11,7 +11,8 @@ export async function GET(request: NextRequest) {
         if (localeParam === 'en' || localeParam === 'sv') {
             language = localeParam;
         }
-        const products = await listCatalogProductCards(language, 100);
+        // Alla aktiva produkter: provväljaren ska kunna visa var och en (§14.4).
+        const products = await listCatalogProductCards(language, null);
         return NextResponse.json(products);
     } catch (error) {
         console.error('API error:', error);

@@ -11,6 +11,7 @@ import { del, put } from '@vercel/blob';
 import { record } from '@/lib/adminActivity';
 import { readBody, requireAdmin, routeId } from '@/lib/adminRoute';
 import { addImage, getImage, removeImage, reorderImages, updateImage } from '@/lib/productsDb';
+import { revalidateStorefront } from '@/lib/storefrontCache';
 import { InputError, parseIdList } from '@/lib/productsInput';
 
 export const runtime = 'nodejs';
@@ -108,6 +109,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     });
   }
 
+  // Bildernas ordning och alt-texter syns i butiken direkt (§1.13). De här två
+  // ändringarna skrivs inte i aktivitetsloggen och gick därför förbi
+  // cachetömningen i `record()`: butiken visade den gamla ordningen i upp
+  // till en minut.
+  revalidateStorefront();
   return NextResponse.json({ ok: true });
 }
 

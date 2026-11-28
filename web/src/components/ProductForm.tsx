@@ -10,7 +10,8 @@ import {
     priceLine,
     type PricingConfig,
 } from '@/lib/pricingRules';
-import { snapQuantity } from '@/lib/cartQuantity';
+import { highestQuantity, snapQuantity } from '@/lib/cartQuantity';
+import { MAX_LINE_QUANTITY } from '@/lib/cartRules';
 
 type Variant = {
     id: string;
@@ -21,6 +22,8 @@ type Variant = {
     sku?: string | null;
     minimumOrderQuantity?: number | null;
     orderIncrement?: number | null;
+    /** Säljbart lager, eller `null` utan lagerföring. */
+    availableQuantity?: number | null;
 };
 
 export default function ProductForm({
@@ -29,7 +32,6 @@ export default function ProductForm({
     moq,
     packSize,
     hasMTOTag = false,
-    hasSampleOnlyTag = false,
     productId,
     pricingConfig,
 }: {
@@ -37,14 +39,13 @@ export default function ProductForm({
     variants: Variant[];
     moq?: number | null;
     packSize?: number | null;
-    hasMTOTag?: boolean;
     /**
-     * Går inte att sälja styckvis — bara prov och en priskalkyl per volym,
-     * aldrig en köpknapp. `cartDb.ts` (`requireVariant`) spärrar samma sak i
-     * korgen, så det här är bara UI:t som matchar vad servern ändå skulle
-     * neka.
+     * Beställningsvara (§2.1): går inte att sälja styckvis — bara prov och en
+     * prisuppskattning efter antal, aldrig en köpknapp. `cartDb.ts`
+     * (`requireVariant`) spärrar samma sak i korgen, så det här är bara UI:t
+     * som matchar vad servern ändå skulle neka.
      */
-    hasSampleOnlyTag?: boolean;
+    hasMTOTag?: boolean;
     productId?: string;
     /**
      * Prislogiken servern räknar med. Skickas med av produktsidan så att den
@@ -54,7 +55,7 @@ export default function ProductForm({
      */
     pricingConfig?: PricingConfig | null;
 }) {
-    const { addItem, isLoading } = useCart();
+    const { addItem, isLoading, cart } = useCart();
     const { t, locale } = useTranslation();
 
     // Use locale-appropriate number formatting
@@ -89,7 +90,20 @@ export default function ProductForm({
     // servern kunde då vägra antalet för en annan variant (plan.md, H12).
     const variantMinQty = hasMTOTag ? minQty : (active?.minimumOrderQuantity || moq || 1);
     const variantStep = hasMTOTag ? (packSize || 1) : (active?.orderIncrement || packSize || 1);
-    const totalUnits = snapQuantity(qty, { minimumOrderQuantity: variantMinQty, orderIncrement: variantStep });
+    const snapped = snapQuantity(qty, { minimumOrderQuantity: variantMinQty, orderIncrement: variantStep });
+    // Taket servern håller (§5.3, §5.4): det säljbara lagret och 10 000 per
+    // rad, minus det som redan ligger i korgen, eftersom "Lägg i varukorgen"
+    // lägger till. Förr gick 301 att skicka när 300 fanns, och servern sa nej.
+    const inCart = cart?.lines.edges.find(({ node }) => `linnevik:${node.merchandise.id}` === active?.id)?.node.quantity ?? 0;
+    const maxUnits = hasMTOTag
+        ? null
+        : highestQuantity({
+            minimumOrderQuantity: variantMinQty,
+            orderIncrement: variantStep,
+            availableQuantity: Math.min(active?.availableQuantity ?? MAX_LINE_QUANTITY, MAX_LINE_QUANTITY) - inCart,
+        });
+    const overLimit = !hasMTOTag && (maxUnits === null || snapped > maxUnits);
+    const totalUnits = maxUnits !== null && snapped > maxUnits ? maxUnits : snapped;
 
     // Samma funktion som servern prissätter korgen och kassan med. Priset
     // räknas i ören för att undgå flyttalsdrift och visas i kronor.
@@ -137,22 +151,24 @@ export default function ProductForm({
 
     return (
         <div className="space-y-8">
+            {/* Artikelnumret för den valda varianten, inte den första (§1.8). */}
+            {active?.sku && <p className="-mt-6 text-sm text-secondary">SKU: {active.sku}</p>}
+
             {/* Price display */}
             {active?.price && (
                 <div className="pb-6 border-b border-[#E7EDF1] dark:border-[#374151]">
                     <div className="flex items-baseline gap-2 flex-wrap">
                         <span className="text-3xl font-semibold text-primary">
-                            {hasSampleOnlyTag ? `${t.product.from} ` : ''}
-                            {formatNumber(hasMTOTag && !hasSampleOnlyTag ? mtoUnitPrice : unitPrice)} {active.price.currencyCode}
+                            {formatNumber(hasMTOTag ? mtoUnitPrice : unitPrice)} {active.price.currencyCode}
                         </span>
                         <span className="text-sm text-secondary">{t.product.perUnit} ({t.product.excludingVat})</span>
-                        {hasMTOTag && !hasSampleOnlyTag && currentTier && currentTier.discountPercent > 0 && (
+                        {hasMTOTag && currentTier && currentTier.discountPercent > 0 && (
                             <span className="text-sm font-medium text-[#0B3D2E] dark:text-[#379E7D]">
                                 -{currentTier.discountPercent}% {t.product.volumeDiscount}
                             </span>
                         )}
                     </div>
-                    {hasMTOTag && !hasSampleOnlyTag && (
+                    {hasMTOTag && (
                         <p className="text-xs text-secondary mt-2">
                             {t.product.priceNote.replace('{quantity}', String(effectiveQty))}
                         </p>
@@ -160,8 +176,8 @@ export default function ProductForm({
                 </div>
             )}
 
-            {/* Priser per volym — bara för produkter som inte säljs styckvis */}
-            {hasSampleOnlyTag && config && active?.price && (
+            {/* Priser per volym — bara för beställningsvaror */}
+            {hasMTOTag && config && active?.price && (
                 <PricingTiersTable
                     config={config}
                     listPriceMinor={Math.round(unitPrice * 100)}
@@ -199,39 +215,45 @@ export default function ProductForm({
                 </div>
             ))}
 
-            {/* Quantity — utelämnas för produkter som bara går att beställa som prov */}
-            {!hasSampleOnlyTag && (
-                <div className="space-y-3">
-                    <label className="block text-sm font-medium text-primary uppercase tracking-wide">
-                        {t.product.quantityLabel} {variantStep > 1 ? `(${t.product.packOf.replace('{size}', String(variantStep))})` : ''}
-                    </label>
-                    <input
-                        type="number"
-                        min={variantMinQty}
-                        step={variantStep}
-                        value={qtyInput}
-                        onChange={e => setQtyInput(e.target.value)}
-                        onBlur={() => {
-                            const num = Number(qtyInput) || variantMinQty;
-                            setQtyInput(String(Math.max(variantMinQty, num)));
-                        }}
-                        className="w-full px-4 py-3 rounded-none border-2 border-[#E7EDF1] dark:border-[#374151] bg-transparent text-primary focus:outline-none focus:border-[#0B3D2E] dark:focus:border-[#145C45] transition-colors"
-                    />
-                    <div className="flex items-center gap-4 text-xs text-secondary">
-                        {hasMTOTag ? (
-                            <span>{t.product.mtoMinOrder.replace('{quantity}', String(config?.minimumOrderQuantity ?? minQty))}</span>
-                        ) : (
-                            variantMinQty > 1 && <span>{t.product.minOrder.replace('{quantity}', String(variantMinQty))}</span>
-                        )}
-                        {qty !== totalUnits && (
-                            <span>{t.product.adjustedTo.replace('{quantity}', String(totalUnits))}</span>
-                        )}
-                    </div>
+            {/* Quantity */}
+            <div className="space-y-3">
+                <label className="block text-sm font-medium text-primary uppercase tracking-wide">
+                    {t.product.quantityLabel} {variantStep > 1 ? `(${t.product.packOf.replace('{size}', String(variantStep))})` : ''}
+                </label>
+                <input
+                    type="number"
+                    min={variantMinQty}
+                    max={maxUnits ?? undefined}
+                    step={variantStep}
+                    value={qtyInput}
+                    onChange={e => setQtyInput(e.target.value)}
+                    onBlur={() => {
+                        const num = Number(qtyInput) || variantMinQty;
+                        setQtyInput(String(Math.min(Math.max(variantMinQty, num), maxUnits ?? Infinity)));
+                    }}
+                    className="w-full px-4 py-3 rounded-none border-2 border-[#E7EDF1] dark:border-[#374151] bg-transparent text-primary focus:outline-none focus:border-[#0B3D2E] dark:focus:border-[#145C45] transition-colors"
+                />
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary">
+                    {hasMTOTag ? (
+                        <span>{t.product.mtoMinOrder.replace('{quantity}', String(config?.minimumOrderQuantity ?? minQty))}</span>
+                    ) : (
+                        variantMinQty > 1 && <span>{t.product.minOrder.replace('{quantity}', String(variantMinQty))}</span>
+                    )}
+                    {overLimit && active?.availableForSale && (
+                        <span className="text-amber-700 dark:text-amber-500">
+                            {maxUnits === null
+                                ? t.product.allInCart
+                                : t.product.maxOrder.replace('{quantity}', String(maxUnits))}
+                        </span>
+                    )}
+                    {qty !== totalUnits && (hasMTOTag || maxUnits !== null) && (
+                        <span>{t.product.adjustedTo.replace('{quantity}', String(totalUnits))}</span>
+                    )}
                 </div>
-            )}
+            </div>
 
-            {/* MTO och SAMPLE_ONLY går via prov/offertflödet, aldrig korgen. */}
-            {(hasSampleOnlyTag || hasMTOTag) && productId ? (
+            {/* Beställningsvaror går via prov och offert, aldrig korgen (§2.1). */}
+            {hasMTOTag && productId ? (
                 <LocaleLink
                     href={`/samples?preselect=${encodeURIComponent(productId)}&variant=${encodeURIComponent(active?.selectedOptions.map(o => o.value).join(' / ') || '')}`}
                     className="w-full inline-flex items-center justify-center gap-2 bg-[#0B3D2E] hover:bg-[#145C45] text-white px-8 py-4 rounded-none font-semibold transition-all duration-200 shadow-lg hover:shadow-xl dark:bg-[#145C45] dark:hover:bg-[#1E755C]"
@@ -242,13 +264,13 @@ export default function ProductForm({
                     {t.product.orderSample}
                 </LocaleLink>
             ) : null}
-            {(hasSampleOnlyTag || hasMTOTag) && (
+            {hasMTOTag && (
                 <p className="text-xs text-secondary -mt-4">{t.product.sampleOnlyNote}</p>
             )}
-            {!hasSampleOnlyTag && !hasMTOTag && (
+            {!hasMTOTag && (
                 <button
                     type="button"
-                    disabled={!active?.availableForSale || addingToCart || isLoading}
+                    disabled={!active?.availableForSale || maxUnits === null || addingToCart || isLoading}
                     onClick={handleAddToCart}
                     className="w-full bg-[#0B3D2E] hover:bg-[#145C45] text-white px-8 py-4 rounded-none font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl dark:bg-[#145C45] dark:hover:bg-[#1E755C]"
                 >
@@ -267,7 +289,7 @@ export default function ProductForm({
             )}
 
             {/* Total Price Summary for MTO */}
-            {hasMTOTag && !hasSampleOnlyTag && active?.price && effectiveQty > 0 && (
+            {hasMTOTag && active?.price && effectiveQty > 0 && (
                 <div className="p-5 bg-[#F3EDE4] dark:bg-[#1f2937] border border-[#EBDCCB] dark:border-[#374151]">
                     <div className="flex items-center justify-between mb-3">
                         <span className="text-sm font-medium text-primary uppercase tracking-wide">{t.product.priceEstimate}</span>

@@ -14,7 +14,8 @@ export async function GET() {
                 'Content-Disposition': 'inline',
                 'Cache-Control': 'no-store, no-cache, must-revalidate',
                 'X-Content-Type-Options': 'nosniff',
-                'Content-Security-Policy': "default-src 'none'",
+                // Får ramas in av vår egen Econa-sida och ingen annan.
+                'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'",
             },
         });
     } catch {
