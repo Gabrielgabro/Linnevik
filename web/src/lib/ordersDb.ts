@@ -22,7 +22,7 @@ import {
 import type { PricedLine } from '@/lib/pricing';
 import { FALLBACK_PRICING_VERSION } from '@/lib/commerceConfig';
 import { currentPricingVersion } from '@/lib/pricingConfigDb';
-import { vatOn } from '@/lib/vat';
+import { orderTotals } from '@/lib/vat';
 import { upsertCustomerFromCheckout } from '@/lib/commerceOperations';
 import { stripeTestMode } from '@/lib/stripe';
 import { releaseOrderStock, reserveOrderStockStrict } from '@/lib/inventoryDb';
@@ -134,17 +134,16 @@ export async function createPendingOrder(
   const subtotal = lines.reduce((sum, line) => sum + line.unitAmountMinor * line.quantity, 0);
   const discountMinor = snapshot.discount?.amountMinor ?? 0;
   const shippingMinor = snapshot.shipping?.amountMinor ?? 0;
-  const netMinor = Math.max(0, subtotal - discountMinor + shippingMinor);
   // Beloppen är exklusive moms. Den förväntade momsen skrivs in redan här så
   // att en obetald order inte påstår att den är momsfri; webhooken skriver
   // sedan över med Stripes faktiska `amount_tax` när betalningen är gjord.
-  //
-  // Frakten räknas med i underlaget: den är momspliktig i båda lägena — som en
-  // momsad orderrad när satsen sätts för hand, och genom sin skattekod när
-  // Stripe Tax räknar. Förut låg frakten på en fraktrad utan sats, och då
-  // stämde inte det här förhandsbeloppet med vad Stripe sedan debiterade.
-  const taxMinor = vatOn(netMinor, snapshot.vat ? snapshot.vat.bps / 100 : undefined);
-  const total = netMinor + taxMinor;
+  // Frakten räknas med i underlaget (`orderTotals`).
+  const { taxMinor, totalMinor: total } = orderTotals({
+    subtotalMinor: subtotal,
+    discountMinor,
+    shippingMinor,
+    percent: snapshot.vat ? snapshot.vat.bps / 100 : undefined,
+  });
   // Vilken version av mängdrabatten raderna prissattes under. Beloppen fryses
   // ändå per rad, men versionen är det som gör att regeln bakom dem går att ta
   // fram i efterhand — se pricing_config_versions (0028).

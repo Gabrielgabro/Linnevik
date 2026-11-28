@@ -53,6 +53,13 @@ function isMissing(error: unknown): boolean {
   );
 }
 
+/** Stripes svar när ett id som skapas redan finns. */
+function alreadyExists(error: unknown): boolean {
+  return Boolean(
+    error && typeof error === 'object' && (error as { code?: unknown }).code === 'resource_already_exists'
+  );
+}
+
 async function linkWhere(condition: ReturnType<typeof sql>): Promise<LinkResult> {
   const result = await getDb().execute(sql`
     select p.id, p.handle, p.title,
@@ -93,8 +100,16 @@ async function linkWhere(condition: ReturnType<typeof sql>): Promise<LinkResult>
     // Bara "finns inte" leder till create. Ett nätverksfel eller en ogiltig
     // nyckel ska synas som det felet, inte som ett obegripligt create-fel.
     if (!isMissing(error)) throw error;
-    await stripe.products.create({ id, ...payload });
-    created = true;
+    try {
+      await stripe.products.create({ id, ...payload });
+      created = true;
+    } catch (createError) {
+      // Två köpare av samma osynkade vara når båda hit, och Stripe tar bara
+      // emot id:t en gång. Den som kom tvåa har fått det den ville: produkten
+      // finns. Förr blev det ett 500 i kassan (stresstest 2026-11-28).
+      if (!alreadyExists(createError)) throw createError;
+      await stripe.products.update(id, payload);
+    }
   }
 
   await getDb().execute(sql`

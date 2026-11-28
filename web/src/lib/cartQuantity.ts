@@ -8,6 +8,8 @@
  * annat än ettor, och kunden ser bara att knappen "inte funkar".
  */
 
+import { MAX_LINE_QUANTITY } from '@/lib/cartRules';
+
 export type QuantityRules = {
   quantity: number;
   minimumOrderQuantity: number;
@@ -32,22 +34,38 @@ export function quantityControls(line: QuantityRules): QuantityControls {
   const step = Math.max(1, Math.floor(line.orderIncrement) || 1);
   const floor = Math.max(1, Math.floor(line.minimumOrderQuantity) || 1);
   const ceiling = line.availableQuantity;
+  const highest = highestQuantity(line);
 
   // Ett antal som redan ligger snett mot trappan (t.ex. efter att en admin
   // ändrat regeln) måste stega ned till närmaste giltiga steg, inte bara
-  // dra av ett steg — annars är även nästa antal ogiltigt.
+  // dra av ett steg — annars är även nästa antal ogiltigt. Ligger antalet
+  // över taket, för att lagret har sjunkit, går minus direkt till det högsta
+  // antal som går att köpa: varje steg däremellan hade servern nekat.
   const stepsFromFloor = Math.ceil((line.quantity - floor) / step);
-  const down = Math.max(floor, floor + (stepsFromFloor - 1) * step);
+  const stepDown = Math.max(floor, floor + (stepsFromFloor - 1) * step);
+  const down = highest !== null && line.quantity > highest ? highest : stepDown;
   const up = floor + Math.max(0, stepsFromFloor + 1) * step;
 
   return {
     next: { down, up },
-    canDecrease: line.quantity > floor,
-    canIncrease: ceiling === null || up <= ceiling,
+    canDecrease: line.quantity > floor && highest !== null,
+    canIncrease: highest !== null && up <= highest,
     floor,
     step,
     ceiling,
   };
+}
+
+/**
+ * Det högsta antal servern godtar för varianten, eller `null` om inget går
+ * att köpa. Taket är lagret om varianten är lagerförd, och aldrig fler än
+ * 10 000 på en rad (§5.3).
+ */
+export function highestQuantity(rules: Omit<QuantityRules, 'quantity'>): number | null {
+  const step = Math.max(1, Math.floor(rules.orderIncrement) || 1);
+  const floor = Math.max(1, Math.floor(rules.minimumOrderQuantity) || 1);
+  const limit = Math.min(rules.availableQuantity ?? MAX_LINE_QUANTITY, MAX_LINE_QUANTITY);
+  return limit >= floor ? floor + Math.floor((limit - floor) / step) * step : null;
 }
 
 /**

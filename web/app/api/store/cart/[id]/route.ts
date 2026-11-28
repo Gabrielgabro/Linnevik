@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getOwnedCart } from '@/lib/cartDb';
 import { frozenCartIsResumable } from '@/lib/checkoutAttempts';
-import { cartApiError, cartId, requireOwnedCommerce } from '@/lib/storeCartApi';
+import { cartApiError, cartId, cartJson, requireOwnedCommerce } from '@/lib/storeCartApi';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
+export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const unavailable = requireOwnedCommerce();
   if (unavailable) return unavailable;
   try {
@@ -26,7 +26,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     if (cart.status !== 'active' && !resumable) {
       return NextResponse.json({ error: 'Korgen finns inte.' }, { status: 404 });
     }
-    return NextResponse.json({ cart });
+    return cartJson(request, cart);
   } catch (error) {
     return cartApiError(error);
   }

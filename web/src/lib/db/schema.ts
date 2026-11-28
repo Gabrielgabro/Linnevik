@@ -12,6 +12,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
@@ -358,6 +359,9 @@ export const productImages = pgTable(
   },
   table => [
     index('product_images_product_id_position_idx').on(table.productId, table.position),
+    // En bild per plats. I databasen är villkoret `deferrable` (0051), så att
+    // en omsortering i en enda sats kan byta plats på bilder.
+    unique('product_images_product_position_key').on(table.productId, table.position),
     uniqueIndex('product_images_product_source_key')
       .on(table.productId, table.sourceUrl)
       .where(isNotNull(table.sourceUrl)),

@@ -266,7 +266,9 @@ export async function POST(request: NextRequest) {
       countryCode: 'SE',
       freeShipping: discount?.freeShipping,
     });
-    if (!shipping) throw new Error('No shipping rule supports this order.');
+    // Ingen fraktregel passar: då går det inte att betala i kassan (§4.12).
+    // Inget är skapat än, utom ett återupptaget försök som står kvar orört.
+    if (!shipping) return fail('SHIPPING_UNAVAILABLE', 'No shipping rule supports this order.', 409);
     // Läget avgörs före ordern skapas: ordern ska bära hur momsen räknades,
     // inte bara hur mycket den blev.
     const taxMode = await checkoutTaxMode();

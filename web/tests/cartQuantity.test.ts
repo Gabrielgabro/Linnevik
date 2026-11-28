@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quantityControls, type QuantityRules } from '@/lib/cartQuantity';
+import { highestQuantity, quantityControls, type QuantityRules } from '@/lib/cartQuantity';
 import { assertOrderable } from '@/lib/cartRules';
 
 function orderable(rules: QuantityRules, quantity: number) {
@@ -141,5 +141,34 @@ describe('snapQuantity', () => {
         ).not.toThrow();
       }
     }
+  });
+
+  it('stops at 10 000 for a variant without stock tracking (§5.3)', () => {
+    const rules = { minimumOrderQuantity: 1, orderIncrement: 1, availableQuantity: null };
+    expect(quantityControls({ ...rules, quantity: 9_999 }).canIncrease).toBe(true);
+    const atLimit = quantityControls({ ...rules, quantity: 10_000 });
+    expect(atLimit.canIncrease).toBe(false);
+    expect(() => orderable({ ...rules, quantity: 0 }, atLimit.next.up)).toThrow();
+  });
+
+  it('steps straight down to what the stock allows when stock has dropped', () => {
+    const rules = { quantity: 10, minimumOrderQuantity: 2, orderIncrement: 2, availableQuantity: 5 };
+    const controls = quantityControls(rules);
+    expect(controls.next.down).toBe(4);
+    expect(controls.canDecrease).toBe(true);
+    expect(() => orderable(rules, controls.next.down)).not.toThrow();
+  });
+
+  it('offers nothing when stock is below the minimum', () => {
+    const controls = quantityControls({ quantity: 10, minimumOrderQuantity: 10, orderIncrement: 5, availableQuantity: 3 });
+    expect(controls.canDecrease).toBe(false);
+    expect(controls.canIncrease).toBe(false);
+  });
+
+  it('knows the highest quantity the server accepts', () => {
+    expect(highestQuantity({ minimumOrderQuantity: 1, orderIncrement: 1, availableQuantity: 300 })).toBe(300);
+    expect(highestQuantity({ minimumOrderQuantity: 10, orderIncrement: 4, availableQuantity: 21 })).toBe(18);
+    expect(highestQuantity({ minimumOrderQuantity: 1, orderIncrement: 1, availableQuantity: null })).toBe(10_000);
+    expect(highestQuantity({ minimumOrderQuantity: 5, orderIncrement: 1, availableQuantity: 4 })).toBeNull();
   });
 });

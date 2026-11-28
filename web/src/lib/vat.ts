@@ -77,6 +77,22 @@ export function vatOn(amountExVatMinor: number, percent = vatPercent()): number 
   return Math.round(amountExVatMinor * (percent / 100));
 }
 
+/**
+ * Orderns summor: varor minus rabatt plus frakt, och momsen på det. Frakten
+ * är momspliktig och ingår i underlaget. Ordern och korgen räknar båda här, så
+ * att korgen aldrig visar ett belopp och ordern ett annat (§4.3).
+ */
+export function orderTotals(input: {
+  subtotalMinor: number;
+  discountMinor?: number | null;
+  shippingMinor?: number | null;
+  percent?: number;
+}): { netMinor: number; taxMinor: number; totalMinor: number } {
+  const netMinor = Math.max(0, input.subtotalMinor - (input.discountMinor ?? 0) + (input.shippingMinor ?? 0));
+  const taxMinor = vatOn(netMinor, input.percent);
+  return { netMinor, taxMinor, totalMinor: netMinor + taxMinor };
+}
+
 export function withVat(amountExVatMinor: number, percent = vatPercent()): number {
   return amountExVatMinor + vatOn(amountExVatMinor, percent);
 }

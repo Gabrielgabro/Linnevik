@@ -594,22 +594,43 @@ export async function setProductCollections(
   }
 }
 
+/**
+ * Lägger bilden sist. Platsen räknas ut i samma sats som raden skrivs, och
+ * `product_images_product_position_key` (0051) släpper bara igenom en bild per
+ * plats: två samtidiga uppladdningar som räknar fram samma plats krockar, och
+ * den som förlorar räknar om.
+ */
 export async function addImage(input: {
   productId: number;
   url: string;
   blobPathname: string;
   altText?: string | null;
 }): Promise<ProductImageRow> {
-  const [{ next }] = await getDb()
-    .select({ next: sql<number>`coalesce(max(${productImages.position}) + 1, 0)::int` })
-    .from(productImages)
-    .where(eq(productImages.productId, input.productId));
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const result = await getDb().execute(sql`
+        insert into product_images (product_id, url, blob_pathname, alt_text, position)
+        select ${input.productId}, ${input.url}, ${input.blobPathname}, ${input.altText ?? null}::text,
+               coalesce(max(position) + 1, 0)
+        from product_images where product_id = ${input.productId}
+        returning id
+      `);
+      const row = await getImage(Number((result.rows[0] as { id: number }).id));
+      if (!row) throw new Error('Bilden försvann medan den sparades.');
+      return row;
+    } catch (error) {
+      if (attempt >= 10 || !isPositionConflict(error)) throw error;
+    }
+  }
+}
 
-  const [row] = await getDb()
-    .insert(productImages)
-    .values({ ...input, altText: input.altText ?? null, position: next })
-    .returning();
-  return row;
+/** Unik-krocken på (product_id, position), hur drivrutinen än har slagit in den. */
+function isPositionConflict(error: unknown): boolean {
+  for (let current = error as { code?: unknown; constraint?: unknown; cause?: unknown; message?: unknown } | undefined; current; current = current.cause as typeof current) {
+    if (current.constraint === 'product_images_product_position_key') return true;
+    if (current.code === '23505' && String(current.message ?? '').includes('product_images_product_position_key')) return true;
+  }
+  return false;
 }
 
 export async function getImage(id: number): Promise<ProductImageRow | null> {
@@ -623,7 +644,7 @@ export async function removeImage(id: number): Promise<void> {
 
 export async function updateImage(
   id: number,
-  patch: { altText?: string | null; position?: number }
+  patch: { altText?: string | null }
 ): Promise<ProductImageRow | null> {
   const [row] = await getDb()
     .update(productImages)
@@ -633,15 +654,26 @@ export async function updateImage(
   return row ?? null;
 }
 
-/** Ny ordning på en produkts bilder, i den ordning id:na kommer. */
+/**
+ * Ny ordning på en produkts bilder, i den ordning id:na kommer. En enda sats:
+ * antingen byter alla plats eller ingen, och två bilder hamnar aldrig på
+ * samma plats (0051). Bilder som inte nämns läggs efter, i sin gamla ordning.
+ */
 export async function reorderImages(productId: number, orderedIds: number[]): Promise<void> {
-  const db = getDb();
-  for (const [index, id] of orderedIds.entries()) {
-    await db
-      .update(productImages)
-      .set({ position: index })
-      .where(and(eq(productImages.id, id), eq(productImages.productId, productId)));
-  }
+  // Som en Postgres-array i text: drizzle vecklar annars ut listan till en
+  // parentes av parametrar, som inte går att göra om till int[].
+  const ids = `{${[...new Set(orderedIds)].filter(Number.isInteger).join(',')}}`;
+  await getDb().execute(sql`
+    update product_images pi
+    set position = ranked.position
+    from (
+      select id, (row_number() over (
+        order by array_position(${ids}::int[], id) nulls last, position, id
+      ) - 1)::int as position
+      from product_images where product_id = ${productId}
+    ) ranked
+    where ranked.id = pi.id and ranked.position <> pi.position
+  `);
 }
 
 // ---------------------------------------------------------------------------

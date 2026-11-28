@@ -10,14 +10,20 @@ type CartLine = {
     orderIncrement: number;
     /** `null` när lagret inte följs — då finns inget tak. */
     availableQuantity: number | null;
+    /** Varför raden inte går att köpa just nu (§5.2). Koderna är `CartRuleError`s. */
+    problem: string | null;
     merchandise: {
         id: string;
         title: string;
+        /** Variantens namn på engelska. Korgen bär båda språken (§5.6). */
+        titleEn: string;
         price: { amount: string; currencyCode: string };
         product: {
             id: string;
             title: string;
             handle: string;
+            titleEn: string;
+            handleEn: string;
             featuredImage?: { url: string; altText?: string | null } | null;
         };
     };
@@ -31,7 +37,14 @@ type Cart = {
     cost: {
         totalAmount: { amount: string; currencyCode: string };
         subtotalAmount: { amount: string; currencyCode: string };
+        /** `null` när ingen fraktregel passar ordern (§4.12). */
+        shippingAmount: { amount: string; currencyCode: string } | null;
+        discountAmount: { amount: string; currencyCode: string };
+        vatAmount: { amount: string; currencyCode: string };
     };
+    /** Rabattkoden som räknats in i summan, och skälet om den angivna inte gäller. */
+    discount: { code: string; freeShipping: boolean } | null;
+    discountError: string | null;
     lines: { edges: { node: CartLine }[] };
 } | null;
 
@@ -43,6 +56,14 @@ type CartContextType = {
     /** Senaste felet från en korgändring, redan översatt av servern. */
     error: string | null;
     clearError: () => void;
+    /**
+     * Korgen finns men gick inte att läsa. Ett nätfel är inte en tom korg:
+     * sidan ska säga det och låta kunden försöka igen.
+     */
+    loadFailed: boolean;
+    /** Koden kunden har angett. Räknas in i korgens summa av servern. */
+    discountCode: string;
+    applyDiscountCode: (code: string) => Promise<void>;
     isOwnedCommerce: true;
     addItem: (variantId: string, quantity: number) => Promise<void>;
     updateItem: (lineId: string, quantity: number) => Promise<void>;
@@ -52,23 +73,27 @@ type CartContextType = {
 
 /**
  * Räknar om summorna från raderna efter en optimistisk ändring så att
- * sammanfattningen uppdateras direkt. Momsen räknas på samma procentsats
- * servern angav; nästa svar skriver ändå över med exakta belopp.
+ * sammanfattningen uppdateras direkt. Frakten och rabatten står kvar som de
+ * var; nästa svar från servern skriver över allt med exakta belopp.
  */
 function recostCart(current: NonNullable<Cart>): NonNullable<Cart> {
     const subtotal = current.lines.edges.reduce(
         (sum, { node }) => sum + parseFloat(node.merchandise.price.amount) * node.quantity,
         0,
     );
+    const net = Math.max(
+        0,
+        subtotal - parseFloat(current.cost.discountAmount.amount) + parseFloat(current.cost.shippingAmount?.amount ?? '0'),
+    );
+    const vat = net * (current.vatPercent / 100);
     return {
         ...current,
         totalQuantity: current.lines.edges.reduce((sum, { node }) => sum + node.quantity, 0),
         cost: {
+            ...current.cost,
             subtotalAmount: { ...current.cost.subtotalAmount, amount: subtotal.toFixed(2) },
-            totalAmount: {
-                ...current.cost.totalAmount,
-                amount: (subtotal * (1 + current.vatPercent / 100)).toFixed(2),
-            },
+            vatAmount: { ...current.cost.vatAmount, amount: vat.toFixed(2) },
+            totalAmount: { ...current.cost.totalAmount, amount: (net + vat).toFixed(2) },
         },
     };
 }
@@ -85,6 +110,10 @@ type OwnedCartLine = {
     productHandle: string;
     productTitle: string;
     variantTitle: Array<{ name: string; value: string }>;
+    productHandleEn: string;
+    productTitleEn: string;
+    variantTitleEn: Array<{ name: string; value: string }>;
+    problem: string | null;
     unitAmountMinor: number;
     currency: string;
     imageUrl: string | null;
@@ -103,10 +132,17 @@ type OwnedCart = {
     vatMinor: number;
     totalIncVatMinor: number;
     vatPercent: number;
+    shippingMinor: number | null;
+    discount: { code: string; amountMinor: number; freeShipping: boolean } | null;
+    discountError: string | null;
 };
 
 function money(minor: number, currency: string) {
     return { amount: (minor / 100).toFixed(2), currencyCode: currency.toUpperCase() };
+}
+
+function variantLabel(options: Array<{ name: string; value: string }>): string {
+    return options.length ? options.map(option => option.value).join(' / ') : 'Default Title';
 }
 
 /**
@@ -121,13 +157,16 @@ function adaptOwnedCart(owned: OwnedCart): Cart {
         totalQuantity: owned.lines.reduce((sum, line) => sum + line.quantity, 0),
         vatPercent: owned.vatPercent ?? 0,
         cost: {
-            // Korgsidan visar "Delsumma exkl. moms" och "Totalt inkl. moms" och
-            // räknar momsen som skillnaden mellan de två. Totalen måste därför
-            // vara inklusive moms — annars står det "inkl. moms" över ett belopp
-            // utan moms, och kassan drar ett högre.
+            // Totalen är det kassan tar: varor minus rabatt plus frakt, med
+            // moms. Servern räknar den med samma regler som ordern (§4.3).
             totalAmount: money(owned.totalIncVatMinor, owned.currency),
             subtotalAmount: money(owned.subtotalMinor, owned.currency),
+            shippingAmount: owned.shippingMinor === null ? null : money(owned.shippingMinor ?? 0, owned.currency),
+            discountAmount: money(owned.discount?.amountMinor ?? 0, owned.currency),
+            vatAmount: money(owned.vatMinor, owned.currency),
         },
+        discount: owned.discount ? { code: owned.discount.code, freeShipping: owned.discount.freeShipping } : null,
+        discountError: owned.discountError ?? null,
         lines: {
             edges: owned.lines.map(line => ({
                 node: {
@@ -136,16 +175,18 @@ function adaptOwnedCart(owned: OwnedCart): Cart {
                     minimumOrderQuantity: line.minimumOrderQuantity ?? 1,
                     orderIncrement: line.orderIncrement ?? 1,
                     availableQuantity: line.availableQuantity ?? null,
+                    problem: line.problem ?? null,
                     merchandise: {
                         id: String(line.variantId),
-                        title: line.variantTitle.length
-                            ? line.variantTitle.map(option => option.value).join(' / ')
-                            : 'Default Title',
+                        title: variantLabel(line.variantTitle),
+                        titleEn: variantLabel(line.variantTitleEn ?? line.variantTitle),
                         price: money(line.unitAmountMinor, line.currency),
                         product: {
                             id: line.sku,
                             title: line.productTitle,
                             handle: line.productHandle,
+                            titleEn: line.productTitleEn ?? line.productTitle,
+                            handleEn: line.productHandleEn ?? line.productHandle,
                             featuredImage: line.imageUrl ? { url: line.imageUrl, altText: line.imageAlt } : null,
                         },
                     },
@@ -177,8 +218,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const [isLoading, setIsLoading] = useState(true);
     const [pendingLineIds, setPendingLineIds] = useState<string[]>([]);
     const [error, setError] = useState<string | null>(null);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [discountCode, setDiscountCode] = useState('');
+    // Refen är kodens sanning för anropen: ett anrop som startar i samma
+    // andetag som `applyDiscountCode` ska redan bära den nya koden.
+    const discountRef = useRef('');
 
     const storageKey = OWNED_CART_STORAGE_KEY;
+
+    /** Korgens adress, med rabattkoden så att servern räknar in den i summan. */
+    const cartUrl = (cartId: string, path = '') => {
+        const code = discountRef.current.trim();
+        return `/api/store/cart/${cartId}${path}${code ? `?discountCode=${encodeURIComponent(code)}` : ''}`;
+    };
 
     const beginLine = (lineId: string) =>
         setPendingLineIds(current => (current.includes(lineId) ? current : [...current, lineId]));
@@ -218,52 +270,46 @@ export function CartProvider({ children }: { children: ReactNode }) {
         applyCart(null);
     }
 
-    useEffect(() => {
-        const loadCart = async () => {
-            const cartId = localStorage.getItem(storageKey);
-            if (!cartId) {
-                setIsLoading(false);
-                return;
-            }
-
-            try {
-                const response = await fetch(`/api/store/cart/${cartId}`);
-                if (response.ok) {
-                    const data = await response.json();
-                    applyCart(adaptOwnedCart(data.cart));
-                } else if (response.status === 404) {
-                    // Expired (30-day TTL) or already checked out — never coming back.
-                    localStorage.removeItem(storageKey);
-                } else {
-                    console.error('Failed to load cart:', await response.text());
-                }
-            } catch (error) {
-                // Network or parse failure — same reasoning, keep the ID.
-                console.error('Failed to load cart:', error);
-            } finally {
-                setIsLoading(false);
-            }
-        };
-        loadCart();
-        // The storage key is constant for the lifetime of the application.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
+    /**
+     * Läser korgen från servern. 404 betyder att korgen är borta för gott och
+     * glöms. Allt annat som inte är ett svar med en korg är ett läsfel: id:t
+     * behålls, och `loadFailed` låter sidan säga det i stället för att visa
+     * en tom korg över varor som ligger kvar (stresstest 2026-11-28).
+     */
     const refreshCart = async () => {
         const cartId = latestCart.current?.id || localStorage.getItem(storageKey);
         if (!cartId) return;
 
         try {
-            const response = await fetch(`/api/store/cart/${cartId}`);
+            const response = await fetch(cartUrl(cartId));
             if (response.ok) {
                 const data = await response.json();
                 applyCart(adaptOwnedCart(data.cart));
+                setLoadFailed(false);
             } else if (response.status === 404) {
                 forgetStaleCart();
+                setLoadFailed(false);
+            } else {
+                console.error('Failed to load cart:', await response.text());
+                setLoadFailed(true);
             }
         } catch (caught) {
-            console.error('Failed to refresh cart:', caught);
+            console.error('Failed to load cart:', caught);
+            setLoadFailed(true);
         }
+    };
+
+    useEffect(() => {
+        refreshCart().finally(() => setIsLoading(false));
+        // Körs en gång: lagringsnyckeln är konstant och `refreshCart` läser
+        // bara refar och localStorage.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const applyDiscountCode = async (code: string) => {
+        discountRef.current = code;
+        setDiscountCode(code);
+        await enqueue(refreshCart);
     };
 
     const addItem = (variantId: string, quantity: number) =>
@@ -287,7 +333,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
                         if (id) localStorage.setItem(storageKey, id);
                     }
                     if (!id) throw new Error('Kunde inte lägga till varan.');
-                    const response = await fetch(`/api/store/cart/${id}/items`, {
+                    const response = await fetch(cartUrl(id, '/items'), {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -324,7 +370,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     function mutateLine(
         lineId: string,
         optimistic: (current: NonNullable<Cart>) => NonNullable<Cart>,
-        request: (cartId: string) => Promise<Response>,
+        request: (cartId: string, line: CartLine) => Promise<Response>,
         fallbackMessage: string,
     ) {
         return enqueue(async () => {
@@ -332,13 +378,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
             // redan ha bytt ut korgen sedan klicket gjordes.
             const previous = latestCart.current;
             if (!previous?.id) return;
-            if (!previous.lines.edges.some(edge => edge.node.id === lineId)) return;
+            const line = previous.lines.edges.find(edge => edge.node.id === lineId)?.node;
+            if (!line) return;
 
             setError(null);
             applyCart(recostCart(optimistic(previous)));
             beginLine(lineId);
             try {
-                const response = await request(previous.id);
+                const response = await request(previous.id, line);
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) {
                     // 404 kan lika gärna betyda att raden redan är borta som
@@ -373,11 +420,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
                     ),
                 },
             }),
-            cartId =>
-                fetch(`/api/store/cart/${cartId}/items/${lineId}`, {
+            // `expectedQuantity` är antalet raden hade när klicket kördes. En
+            // annan flik som hunnit ändra raden ger 409 i stället för att det
+            // ena klicket tyst försvinner.
+            (cartId, line) =>
+                fetch(cartUrl(cartId, `/items/${lineId}`), {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ quantity }),
+                    body: JSON.stringify({ quantity, expectedQuantity: line.quantity }),
                 }),
             'Antalet kunde inte uppdateras.',
         );
@@ -389,7 +439,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
                 ...current,
                 lines: { edges: current.lines.edges.filter(edge => edge.node.id !== lineId) },
             }),
-            cartId => fetch(`/api/store/cart/${cartId}/items/${lineId}`, { method: 'DELETE' }),
+            cartId => fetch(cartUrl(cartId, `/items/${lineId}`), { method: 'DELETE' }),
             'Varan kunde inte tas bort.',
         );
 
@@ -401,6 +451,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
                 pendingLineIds,
                 error,
                 clearError,
+                loadFailed,
+                discountCode,
+                applyDiscountCode,
                 isOwnedCommerce: true,
                 addItem,
                 updateItem,

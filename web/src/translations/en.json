@@ -89,7 +89,9 @@
     "pricingTableSavings": "Discount",
     "sampleOnlyNote": "This product isn't sold as a single unit. Order a free sample to evaluate quality, or contact us for a volume quote.",
     "addToCartFailed": "The item could not be added to the cart. Reload the page and try again.",
-    "storeClosed": "The shop is not taking orders right now."
+    "storeClosed": "The shop is not taking orders right now.",
+    "maxOrder": "At most {quantity} units can be ordered",
+    "allInCart": "Everything that can be ordered is already in your cart."
   },
   "mto": {
     "priceEstimate": {
@@ -613,7 +615,9 @@
       "label": "Loading products..."
     },
     "messages": {
-      "selectAtLeastOne": "Select at least one product to order samples for."
+      "selectAtLeastOne": "Select at least one product to order samples for.",
+      "loadFailed": "The products could not be loaded.",
+      "retry": "Try again"
     },
     "selectionBar": {
       "singleSelected": "item selected",
@@ -751,10 +755,19 @@
       "dismissError": "Dismiss message",
       "minQuantity": "Minimum quantity: {quantity}",
       "stepQuantity": "Ordered in steps of {step}",
-      "maxStock": "Only {quantity} in stock"
+      "maxStock": "Only {quantity} in stock",
+      "maxQuantity": "At most {quantity} per line",
+      "problems": {
+        "NOT_FOR_SALE": "This item can no longer be bought. Remove it to continue.",
+        "SOLD_OUT": "This item is sold out. Remove it to continue.",
+        "INSUFFICIENT_STOCK": "Only {quantity} left in stock. Reduce the quantity.",
+        "BELOW_MINIMUM": "The minimum quantity is {quantity}. Increase the quantity or remove the item.",
+        "INVALID_INCREMENT": "The quantity does not match this item's steps. Change the quantity.",
+        "INVALID_QUANTITY": "That quantity cannot be ordered. Change the quantity."
+      }
     },
     "summary": {
-      "subtotalExVat": "Subtotal excl. VAT",
+      "subtotalExVat": "Items excl. VAT",
       "vatLabel": "VAT (25%)",
       "totalInclVat": "Total incl. VAT",
       "checkout": "Proceed to checkout",
@@ -768,7 +781,7 @@
       "invoiceError": "The invoice could not be created. Please try again.",
       "invoiceSignIn": "Want to pay by invoice? Sign in with your company account.",
       "invoiceCompany": "Company name",
-      "invoiceAddress": "Billing and delivery address",
+      "invoiceAddress": "Billing address",
       "invoiceAddressLine2": "Address line 2 (optional)",
       "invoicePostalCode": "Postal code",
       "invoiceCity": "City",
@@ -800,9 +813,24 @@
         "DISCOUNT_LIMIT_REACHED": "That discount code has been fully used.",
         "DISCOUNT_CUSTOMER_LIMIT_REACHED": "You have already used that discount code.",
         "DISCOUNT_SIGN_IN_REQUIRED": "Sign in with your company account to use that discount code.",
-        "CART_INVALID": "Your cart has changed. Check quantities and stock and try again."
+        "CART_INVALID": "Your cart has changed. Check quantities and stock and try again.",
+        "SHIPPING_ADDRESS_INCOMPLETE": "Fill in street, postcode and city for the delivery address, or untick it to deliver to the billing address.",
+        "SHIPPING_UNAVAILABLE": "We have no shipping option for this order. Contact us and we will help."
       },
-      "discountCode": "Discount code"
+      "discountCode": "Discount code",
+      "shipping": "Shipping",
+      "shippingFree": "Free shipping",
+      "shippingUnavailable": "Cannot be calculated",
+      "discount": "Discount ({code})",
+      "discountApply": "Apply",
+      "fixLines": "Fix the highlighted lines to go to checkout.",
+      "invoiceShipElsewhere": "Deliver to a different address",
+      "invoiceShippingAddress": "Delivery address"
+    },
+    "loadFailed": {
+      "title": "Your cart could not be loaded",
+      "body": "Your items are still saved. Check your connection and try again.",
+      "retry": "Try again"
     }
   },
   "search": {

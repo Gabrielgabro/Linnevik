@@ -36,6 +36,19 @@ describe('ensureStripeProducts', () => {
     );
   });
 
+  it('survives another checkout creating the same product a moment earlier', async () => {
+    stripe.products.retrieve.mockRejectedValue(missing);
+    stripe.products.create.mockRejectedValue(
+      Object.assign(new Error('Product already exists.'), { code: 'resource_already_exists' })
+    );
+    const { ensureStripeProducts } = await import('@/lib/stripeCatalog');
+
+    const ids = await ensureStripeProducts(['morgonrock-gap']);
+
+    expect(ids.get('morgonrock-gap')).toBe('linnevik_morgonrock_gap');
+    expect(stripe.products.update).toHaveBeenCalledWith('linnevik_morgonrock_gap', expect.objectContaining({ active: true }));
+  });
+
   it('leaves an existing active product alone but checks it on every checkout', async () => {
     stripe.products.retrieve.mockResolvedValue({ id: 'linnevik_morgonrock_gap', active: true });
     const { ensureStripeProducts } = await import('@/lib/stripeCatalog');

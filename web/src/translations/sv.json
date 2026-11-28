@@ -89,7 +89,9 @@
     "pricingTableSavings": "Rabatt",
     "sampleOnlyNote": "Den här produkten säljs inte styckvis. Beställ ett kostnadsfritt prov för att bedöma kvaliteten, eller kontakta oss för en offert på volym.",
     "addToCartFailed": "Varan kunde inte läggas i varukorgen. Ladda om sidan och försök igen.",
-    "storeClosed": "Butiken tar inte emot beställningar just nu."
+    "storeClosed": "Butiken tar inte emot beställningar just nu.",
+    "maxOrder": "Högst {quantity} st kan beställas",
+    "allInCart": "Allt som går att beställa ligger redan i din varukorg."
   },
   "mto": {
     "priceEstimate": {
@@ -613,7 +615,9 @@
       "label": "Laddar produkter..."
     },
     "messages": {
-      "selectAtLeastOne": "Välj minst en produkt att beställa prover för."
+      "selectAtLeastOne": "Välj minst en produkt att beställa prover för.",
+      "loadFailed": "Produkterna kunde inte hämtas.",
+      "retry": "Försök igen"
     },
     "selectionBar": {
       "singleSelected": "produkt vald",
@@ -751,10 +755,19 @@
       "dismissError": "Stäng meddelandet",
       "minQuantity": "Minsta antal: {quantity}",
       "stepQuantity": "Beställs i steg om {step}",
-      "maxStock": "Endast {quantity} i lager"
+      "maxStock": "Endast {quantity} i lager",
+      "maxQuantity": "Högst {quantity} per rad",
+      "problems": {
+        "NOT_FOR_SALE": "Varan går inte längre att köpa. Ta bort den för att gå vidare.",
+        "SOLD_OUT": "Varan är slutsåld. Ta bort den för att gå vidare.",
+        "INSUFFICIENT_STOCK": "Bara {quantity} kvar i lager. Minska antalet.",
+        "BELOW_MINIMUM": "Minsta antal är {quantity}. Öka antalet eller ta bort varan.",
+        "INVALID_INCREMENT": "Antalet följer inte varans steg. Ändra antalet.",
+        "INVALID_QUANTITY": "Antalet går inte att beställa. Ändra antalet."
+      }
     },
     "summary": {
-      "subtotalExVat": "Totalt ex. moms",
+      "subtotalExVat": "Varor ex. moms",
       "vatLabel": "Moms (25%)",
       "totalInclVat": "Totalt inkl. moms",
       "checkout": "Gå till kassan",
@@ -768,7 +781,7 @@
       "invoiceError": "Fakturan kunde inte skapas. Försök igen.",
       "invoiceSignIn": "Vill du betala mot faktura? Logga in med ditt företagskonto.",
       "invoiceCompany": "Företagsnamn",
-      "invoiceAddress": "Faktura- och leveransadress",
+      "invoiceAddress": "Fakturaadress",
       "invoiceAddressLine2": "Adressrad 2 (valfritt)",
       "invoicePostalCode": "Postnummer",
       "invoiceCity": "Ort",
@@ -800,9 +813,24 @@
         "DISCOUNT_LIMIT_REACHED": "Rabattkoden är slutanvänd.",
         "DISCOUNT_CUSTOMER_LIMIT_REACHED": "Du har redan använt den rabattkoden.",
         "DISCOUNT_SIGN_IN_REQUIRED": "Logga in med ditt företagskonto för att använda rabattkoden.",
-        "CART_INVALID": "Korgen har ändrats. Kontrollera antal och lager och försök igen."
+        "CART_INVALID": "Korgen har ändrats. Kontrollera antal och lager och försök igen.",
+        "SHIPPING_ADDRESS_INCOMPLETE": "Fyll i gatuadress, postnummer och ort för leveransadressen, eller avmarkera den för att leverera till fakturaadressen.",
+        "SHIPPING_UNAVAILABLE": "Vi har ingen frakt som passar den här ordern. Kontakta oss så hjälper vi dig."
       },
-      "discountCode": "Rabattkod"
+      "discountCode": "Rabattkod",
+      "shipping": "Frakt",
+      "shippingFree": "Fri frakt",
+      "shippingUnavailable": "Kan inte beräknas",
+      "discount": "Rabatt ({code})",
+      "discountApply": "Använd",
+      "fixLines": "Rätta de markerade raderna för att gå till kassan.",
+      "invoiceShipElsewhere": "Leverera till en annan adress",
+      "invoiceShippingAddress": "Leveransadress"
+    },
+    "loadFailed": {
+      "title": "Varukorgen kunde inte läsas",
+      "body": "Dina varor ligger kvar. Kontrollera uppkopplingen och försök igen.",
+      "retry": "Försök igen"
     }
   },
   "search": {

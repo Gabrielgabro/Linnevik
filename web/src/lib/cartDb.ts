@@ -1,7 +1,7 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
-import { cartItems, carts, productImages, products, productVariants } from '@/lib/db/schema';
-import { assertCartProductChannel, assertOrderable } from '@/lib/cartRules';
+import { cartItems, carts, products, productVariants } from '@/lib/db/schema';
+import { assertCartProductChannel, assertOrderable, isMadeToOrder, lineProblem, type CartRuleError } from '@/lib/cartRules';
 import { FALLBACK_PRICING_VERSION, OWNED_CART_TTL_DAYS } from '@/lib/commerceConfig';
 import { getPricingConfig } from '@/lib/pricing';
 import { currentPricingVersion } from '@/lib/pricingConfigDb';
@@ -28,6 +28,12 @@ type CartLineRow = {
   productHandle: string;
   productTitle: string;
   variantTitle: Array<{ name: string; value: string }>;
+  /** De engelska motsvarigheterna. Saknas en översättning står den svenska här (§5.6). */
+  productHandleEn: string;
+  productTitleEn: string;
+  variantTitleEn: Array<{ name: string; value: string }>;
+  /** Varför raden inte går att köpa just nu, eller `null` (§5.2). */
+  problem: CartRuleError['code'] | null;
   unitAmountMinor: number;
   currency: string;
   imageUrl: string | null;
@@ -108,12 +114,25 @@ export async function getOwnedCart(id: string): Promise<OwnedCart | null> {
       productHandle: products.handle,
       productTitle: products.title,
       variantTitle: productVariants.optionValues,
+      productHandleEn: products.handleEn,
+      productTitleEn: products.titleEn,
+      variantTitleEn: productVariants.optionValuesEn,
       listPriceMinor: productVariants.priceMinor,
       currency: productVariants.currency,
-      imageUrl: productImages.url,
-      imageAlt: productImages.altText,
+      // Produktens första bild, som en delfråga och inte en join: en join mot
+      // bilderna ger en korgrad per träff, och två bilder på samma plats
+      // dubblade då raden och beloppet i kassan (stresstest 2026-11-28).
+      imageUrl: sql<string | null>`(
+        select pi.url from product_images pi where pi.product_id = ${products.id}
+        order by pi.position, pi.id limit 1)`,
+      imageAlt: sql<string | null>`(
+        select pi.alt_text from product_images pi where pi.product_id = ${products.id}
+        order by pi.position, pi.id limit 1)`,
       stripeProductId: products.stripeProductId,
       tags: products.tags,
+      productActive: products.active,
+      variantActive: productVariants.active,
+      availableForSale: productVariants.availableForSale,
       minimumOrderQuantity: productVariants.minimumOrderQuantity,
       orderIncrement: productVariants.orderIncrement,
       inventoryTracked: productVariants.inventoryTracked,
@@ -122,10 +141,6 @@ export async function getOwnedCart(id: string): Promise<OwnedCart | null> {
     .from(cartItems)
     .innerJoin(productVariants, eq(productVariants.id, cartItems.variantId))
     .innerJoin(products, eq(products.id, productVariants.productId))
-    .leftJoin(
-      productImages,
-      and(eq(productImages.productId, products.id), eq(productImages.position, 0))
-    )
     .where(eq(cartItems.cartId, id))
     .orderBy(asc(cartItems.createdAt));
 
@@ -140,12 +155,15 @@ export async function getOwnedCart(id: string): Promise<OwnedCart | null> {
       sku: row.sku,
       listPriceMinor: row.listPriceMinor,
       quantity: row.quantity,
-      isMto: row.tags?.includes('MTO') ?? false,
+      isMto: isMadeToOrder(row.tags),
       landedCostMinor: landedCostMinorForSku(row.sku),
     }))
   );
   const lines = rows.map((row, index) => {
     const unitAmountMinor = priced.lines[index].unitAmountMinor;
+    const available = Number(row.availableQuantity);
+    const variantTitle = row.variantTitle ?? [];
+    const variantTitleEn = row.variantTitleEn ?? [];
     return {
       id: row.id,
       variantId: row.variantId,
@@ -153,7 +171,25 @@ export async function getOwnedCart(id: string): Promise<OwnedCart | null> {
       sku: row.sku,
       productHandle: row.productHandle,
       productTitle: row.productTitle,
-      variantTitle: row.variantTitle,
+      variantTitle,
+      productHandleEn: row.productHandleEn || row.productHandle,
+      productTitleEn: row.productTitleEn || row.productTitle,
+      // Samma regel som produktsidan (catalogDb): en engelsk uppsättning med
+      // fel antal alternativ är inaktuell, och då visas den svenska.
+      variantTitleEn: variantTitleEn.length === variantTitle.length ? variantTitleEn : variantTitle,
+      problem: lineProblem(
+        {
+          sku: row.sku,
+          tags: row.tags,
+          active: row.productActive && row.variantActive,
+          availableForSale: row.availableForSale,
+          inventoryTracked: row.inventoryTracked,
+          inventoryQuantity: available,
+          minimumOrderQuantity: row.minimumOrderQuantity,
+          orderIncrement: row.orderIncrement,
+        },
+        row.quantity
+      ),
       unitAmountMinor,
       currency: row.currency,
       imageUrl: row.imageUrl,
@@ -161,7 +197,7 @@ export async function getOwnedCart(id: string): Promise<OwnedCart | null> {
       stripeProductId: row.stripeProductId,
       minimumOrderQuantity: row.minimumOrderQuantity,
       orderIncrement: row.orderIncrement,
-      availableQuantity: row.inventoryTracked ? Number(row.availableQuantity) : null,
+      availableQuantity: row.inventoryTracked ? available : null,
       lineAmountMinor: unitAmountMinor * row.quantity,
     };
   });
@@ -264,14 +300,26 @@ export async function setOwnedCartItem(
   return getOwnedCart(cartId);
 }
 
-export async function updateOwnedCartItem(cartId: string, itemId: number, quantity: number) {
+/**
+ * `expectedQuantity` är antalet fliken visade när kunden tryckte. Två flikar
+ * som båda visar 1 och trycker på plus skickar båda "2": utan kontrollen
+ * svarar servern ja två gånger och det ena trycket försvinner. Nu får den
+ * andra fliken 409 och läser om korgen.
+ */
+export async function updateOwnedCartItem(
+  cartId: string,
+  itemId: number,
+  quantity: number,
+  expectedQuantity?: number
+) {
   const cart = await requireEditableCart(cartId);
-  const [item] = await getDb()
-    .select({ variantId: cartItems.variantId })
-    .from(cartItems)
-    .where(and(eq(cartItems.id, itemId), eq(cartItems.cartId, cartId)))
-    .limit(1);
+  // Raden läses ur samma korgläsning som versionen, så att antalet och
+  // versionen som låser skrivningen nedan hör ihop.
+  const item = cart.lines.find(line => line.id === itemId);
   if (!item) throw new CartError('Korgartikeln finns inte.', 404);
+  if (expectedQuantity !== undefined && item.quantity !== expectedQuantity) {
+    throw new CartError('Antalet ändrades i en annan flik. Korgen har lästs om.', 409);
+  }
   await requireVariant(item.variantId, quantity);
   const result = await getDb().execute(sql`
     with eligible as (

@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { setOwnedCartItem } from '@/lib/cartDb';
 import {
   cartApiError,
   cartId,
+  cartJson,
   positiveInteger,
   requireOwnedCommerce,
 } from '@/lib/storeCartApi';
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const mode = body.mode === 'set' ? 'set' : 'add';
 
     const cart = await setOwnedCartItem(id, variantId, quantity, mode);
-    return NextResponse.json({ cart }, { status: 201 });
+    return cartJson(request, cart, 201);
   } catch (error) {
     return cartApiError(error);
   }

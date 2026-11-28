@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_VAT_PERCENT, vatOn, vatPercent, withVat } from '@/lib/vat';
+import { DEFAULT_VAT_PERCENT, orderTotals, vatOn, vatPercent, withVat } from '@/lib/vat';
 
 afterEach(() => {
   delete process.env.VAT_PERCENT;
@@ -45,5 +45,25 @@ describe('vatPercent', () => {
       process.env.VAT_PERCENT = bad;
       expect(vatPercent()).toBe(DEFAULT_VAT_PERCENT);
     }
+  });
+});
+
+/**
+ * Korgen och ordern räknar summan här, så att korgen inte visar ett belopp och
+ * kassan tar ett annat (§4.3). Fallet är stresstestets: en vara för 200 kr och
+ * 99 kr frakt. Korgen visade 250,00 och ordern blev 373,75.
+ */
+describe('orderTotals', () => {
+  it('räknar momsen på varor och frakt', () => {
+    expect(orderTotals({ subtotalMinor: 20_000, shippingMinor: 9_900 })).toEqual({
+      netMinor: 29_900,
+      taxMinor: 7_475,
+      totalMinor: 37_375,
+    });
+  });
+
+  it('drar rabatten från varorna före momsen, och går aldrig under noll', () => {
+    expect(orderTotals({ subtotalMinor: 20_000, discountMinor: 2_000, shippingMinor: 9_900 }).totalMinor).toBe(34_875);
+    expect(orderTotals({ subtotalMinor: 1_000, discountMinor: 5_000 })).toEqual({ netMinor: 0, taxMinor: 0, totalMinor: 0 });
   });
 });

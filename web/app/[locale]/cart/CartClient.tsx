@@ -8,6 +8,7 @@ import InvoiceCheckoutButton from '@/components/InvoiceCheckoutButton';
 import { useTranslation } from '@/contexts/LocaleContext';
 import { useState } from 'react';
 import { quantityControls } from '@/lib/cartQuantity';
+import { MAX_LINE_QUANTITY } from '@/lib/cartRules';
 
 export type InvoicePrefill = {
     companyName: string;
@@ -26,9 +27,18 @@ export default function CartClient({
     invoiceEligible?: boolean;
     invoicePrefill?: InvoicePrefill;
 }) {
-    const { t } = useTranslation();
-    const { cart, isLoading, pendingLineIds, error, clearError, updateItem, removeItem } = useCart();
-    const [discountCode, setDiscountCode] = useState('');
+    const { t, locale } = useTranslation();
+    const {
+        cart, isLoading, pendingLineIds, error, clearError, updateItem, removeItem,
+        loadFailed, refreshCart, discountCode: appliedCode, applyDiscountCode,
+    } = useCart();
+    // Det som står i fältet. Koden räknas in i summan när fältet lämnas eller
+    // kunden trycker Använd, och kassan får alltid det som står här.
+    const [discountCode, setDiscountCode] = useState(appliedCode);
+    const [retrying, setRetrying] = useState(false);
+    const applyCode = () => {
+        if (discountCode.trim() !== appliedCode.trim()) void applyDiscountCode(discountCode.trim());
+    };
 
     // Only block the whole page on the very first load. Quantity/remove changes
     // update the cart in place without unmounting the list.
@@ -42,8 +52,36 @@ export default function CartClient({
         );
     }
 
+    // Korgen finns men gick inte att läsa. Det är inte en tom korg, och sidan
+    // får inte säga det (stresstest 2026-11-28).
+    if (!cart && loadFailed) {
+        return (
+            <div className="min-h-screen pt-32 pb-16">
+                <div className="max-w-4xl mx-auto px-6 text-center" role="alert">
+                    <h1 className="text-3xl font-semibold text-primary mb-4">{t.cart.loadFailed.title}</h1>
+                    <p className="text-secondary mb-8">{t.cart.loadFailed.body}</p>
+                    <button
+                        type="button"
+                        disabled={retrying}
+                        onClick={async () => {
+                            setRetrying(true);
+                            await refreshCart();
+                            setRetrying(false);
+                        }}
+                        className="inline-block px-6 py-3 rounded-full bg-accent text-white hover:bg-accent/90 transition-colors disabled:opacity-60"
+                    >
+                        {t.cart.loadFailed.retry}
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
     const lines = cart?.lines?.edges || [];
     const isEmpty = lines.length === 0;
+    // En rad som inte går att köpa stoppar kassan här, med förklaringen på
+    // raden, i stället för att kassan säger nej först efter klicket (§5.2).
+    const hasProblems = lines.some(({ node }) => node.problem);
 
     if (isEmpty) {
         return (
@@ -87,6 +125,24 @@ export default function CartClient({
                 <div className="space-y-6">
                     {lines.map(({ node: line }) => {
                         const product = line.merchandise.product;
+                        const english = locale === 'en';
+                        const productTitle = english ? product.titleEn : product.title;
+                        const productHandle = english ? product.handleEn : product.handle;
+                        const variantTitle = english ? line.merchandise.titleEn : line.merchandise.title;
+                        const problems = t.cart.item.problems as Record<string, string>;
+                        const problemKey =
+                            line.problem === 'INSUFFICIENT_STOCK' && (line.availableQuantity ?? 0) < 1
+                                ? 'SOLD_OUT'
+                                : line.problem;
+                        const problemText = problemKey
+                            ? (problems[problemKey] ?? problems.NOT_FOR_SALE).replace(
+                                '{quantity}',
+                                String(problemKey === 'BELOW_MINIMUM' ? line.minimumOrderQuantity : line.availableQuantity ?? 0),
+                            )
+                            : null;
+                        // En rad som inte säljs alls kan bara tas bort: varje
+                        // nytt antal hade servern nekat.
+                        const locked = line.problem === 'NOT_FOR_SALE' || problemKey === 'SOLD_OUT';
                         const price = parseFloat(line.merchandise.price.amount);
                         const currency = line.merchandise.price.currencyCode;
                         const lineTotal = (price * line.quantity).toFixed(2);
@@ -100,17 +156,17 @@ export default function CartClient({
                             <div
                                 key={line.id}
                                 aria-busy={linePending}
-                                className="flex gap-4 p-4 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700"
+                                className={`flex gap-4 p-4 bg-white dark:bg-gray-800 rounded-lg border ${problemText ? 'border-red-300 dark:border-red-800' : 'border-gray-200 dark:border-gray-700'}`}
                             >
                                 {/* Product Image */}
                                 <LocaleLink
-                                    href={`/products/${product.handle}`}
+                                    href={`/products/${productHandle}`}
                                     className="relative w-24 h-24 flex-shrink-0 bg-overlay rounded overflow-hidden"
                                 >
                                     {product.featuredImage?.url ? (
                                         <Image
                                             src={product.featuredImage.url}
-                                            alt={product.featuredImage.altText ?? product.title}
+                                            alt={product.featuredImage.altText ?? productTitle}
                                             fill
                                             className="object-cover"
                                         />
@@ -124,14 +180,14 @@ export default function CartClient({
                                 {/* Product Info */}
                                 <div className="flex-1 min-w-0">
                                     <LocaleLink
-                                        href={`/products/${product.handle}`}
+                                        href={`/products/${productHandle}`}
                                         className="font-medium text-primary hover:underline"
                                     >
-                                        {product.title}
+                                        {productTitle}
                                     </LocaleLink>
-                                    {line.merchandise.title !== 'Default Title' && (
+                                    {variantTitle !== 'Default Title' && (
                                         <p className="text-sm text-secondary mt-1">
-                                            {line.merchandise.title}
+                                            {variantTitle}
                                         </p>
                                     )}
                                     <p className="text-sm text-secondary mt-2">
@@ -145,9 +201,16 @@ export default function CartClient({
                                             {step > 1 && t.cart.item.stepQuantity.replace('{step}', String(step))}
                                         </p>
                                     )}
-                                    {ceiling !== null && !canIncrease && (
+                                    {!problemText && !canIncrease && (
                                         <p className="text-xs text-amber-700 dark:text-amber-500 mt-1">
-                                            {t.cart.item.maxStock.replace('{quantity}', String(ceiling))}
+                                            {ceiling !== null && ceiling < MAX_LINE_QUANTITY
+                                                ? t.cart.item.maxStock.replace('{quantity}', String(ceiling))
+                                                : t.cart.item.maxQuantity.replace('{quantity}', MAX_LINE_QUANTITY.toLocaleString(english ? 'en-GB' : 'sv-SE'))}
+                                        </p>
+                                    )}
+                                    {problemText && (
+                                        <p role="alert" className="text-sm text-red-700 dark:text-red-400 mt-2">
+                                            {problemText}
                                         </p>
                                     )}
                                 </div>
@@ -156,7 +219,7 @@ export default function CartClient({
                                 <div className="flex items-center gap-3">
                                     <button
                                         onClick={() => updateItem(line.id, next.down)}
-                                        disabled={linePending || !canDecrease}
+                                        disabled={linePending || locked || !canDecrease}
                                         className="w-8 h-8 rounded-full border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center justify-center disabled:opacity-40"
                                         aria-label={t.cart.item.decreaseQuantityAria}
                                     >
@@ -167,7 +230,7 @@ export default function CartClient({
                                     </span>
                                     <button
                                         onClick={() => updateItem(line.id, next.up)}
-                                        disabled={linePending || !canIncrease}
+                                        disabled={linePending || locked || !canIncrease}
                                         className="w-8 h-8 rounded-full border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center justify-center disabled:opacity-40"
                                         aria-label={t.cart.item.increaseQuantityAria}
                                     >
@@ -196,30 +259,43 @@ export default function CartClient({
                 {/* Cart Summary */}
                 <div className="mt-8 p-6 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
                     {(() => {
-                        const subtotalAmount = parseFloat(cart?.cost?.subtotalAmount?.amount || '0');
-                        const totalAmount = parseFloat(cart?.cost?.totalAmount?.amount || '0');
-                        const currencyCode = cart?.cost?.totalAmount?.currencyCode || cart?.cost?.subtotalAmount?.currencyCode || 'SEK';
-                        const vatAmount = Math.max(totalAmount - subtotalAmount, 0);
+                        const cost = cart!.cost;
+                        const currencyCode = cost.totalAmount.currencyCode;
+                        const amount = (value: string) => `${parseFloat(value).toFixed(2)} ${currencyCode}`;
+                        const discountAmount = parseFloat(cost.discountAmount.amount);
+                        const shipping = cost.shippingAmount;
                         return (
                             <div className="space-y-2">
                                 <div className="flex justify-between text-secondary">
                                     <span>{t.cart.summary.subtotalExVat}</span>
+                                    <span>{amount(cost.subtotalAmount.amount)}</span>
+                                </div>
+                                {cart!.discount && discountAmount > 0 && (
+                                    <div className="flex justify-between text-secondary">
+                                        <span>{t.cart.summary.discount.replace('{code}', cart!.discount.code)}</span>
+                                        <span>−{amount(cost.discountAmount.amount)}</span>
+                                    </div>
+                                )}
+                                {/* Frakten står här och inte först i kassan: summan
+                                    nedan är den kunden betalar (§4.3). */}
+                                <div className="flex justify-between text-secondary">
+                                    <span>{t.cart.summary.shipping}</span>
                                     <span>
-                                        {subtotalAmount.toFixed(2)} {currencyCode}
+                                        {shipping === null
+                                            ? t.cart.summary.shippingUnavailable
+                                            : parseFloat(shipping.amount) === 0
+                                                ? t.cart.summary.shippingFree
+                                                : amount(shipping.amount)}
                                     </span>
                                 </div>
                                 <div className="flex justify-between text-secondary">
                                     <span>{t.cart.summary.vatLabel}</span>
-                                    <span>
-                                        {vatAmount.toFixed(2)} {currencyCode}
-                                    </span>
+                                    <span>{amount(cost.vatAmount.amount)}</span>
                                 </div>
                                 <div className="pt-2 border-t border-gray-200 dark:border-gray-700">
                                     <div className="flex justify-between text-lg font-semibold text-primary">
                                         <span>{t.cart.summary.totalInclVat}</span>
-                                        <span>
-                                            {totalAmount.toFixed(2)} {currencyCode}
-                                        </span>
+                                        <span>{amount(cost.totalAmount.amount)}</span>
                                     </div>
                                 </div>
                             </div>
@@ -228,14 +304,38 @@ export default function CartClient({
 
                     <label className="mt-5 block text-sm text-secondary">
                         {t.cart.summary.discountCode}
-                        <input
-                            value={discountCode}
-                            onChange={event => setDiscountCode(event.target.value)}
-                            autoComplete="off"
-                            maxLength={80}
-                            className="mt-2 w-full rounded border border-gray-300 bg-transparent px-3 py-2 uppercase dark:border-gray-600"
-                        />
+                        <span className="mt-2 flex gap-2">
+                            <input
+                                value={discountCode}
+                                onChange={event => setDiscountCode(event.target.value)}
+                                onBlur={applyCode}
+                                onKeyDown={event => {
+                                    if (event.key === 'Enter') applyCode();
+                                }}
+                                autoComplete="off"
+                                maxLength={80}
+                                className="w-full rounded border border-gray-300 bg-transparent px-3 py-2 uppercase dark:border-gray-600"
+                            />
+                            <button
+                                type="button"
+                                onClick={applyCode}
+                                className="shrink-0 rounded border border-gray-300 px-4 py-2 text-primary hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700"
+                            >
+                                {t.cart.summary.discountApply}
+                            </button>
+                        </span>
                     </label>
+                    {cart?.discountError && appliedCode.trim() && (
+                        <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
+                            {(t.cart.summary.checkoutErrors as Record<string, string>)[`DISCOUNT_${cart.discountError}`]
+                                ?? t.cart.summary.checkoutErrors.DISCOUNT_INVALID}
+                        </p>
+                    )}
+                    {hasProblems && (
+                        <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">
+                            {t.cart.summary.fixLines}
+                        </p>
+                    )}
 
                     <CheckoutButton
                         cartId={cart?.id}
@@ -243,7 +343,7 @@ export default function CartClient({
                         pendingLabel={t.cart.summary.checkoutPending}
                         errorLabel={t.cart.summary.checkoutError}
                         discountCode={discountCode}
-                        disabled={isLoading || pendingLineIds.length > 0}
+                        disabled={isLoading || pendingLineIds.length > 0 || hasProblems}
                         errorMessages={t.cart.summary.checkoutErrors}
                     />
 
@@ -251,7 +351,7 @@ export default function CartClient({
                         cartId={cart?.id}
                         discountCode={discountCode}
                         eligible={invoiceEligible}
-                        disabled={isLoading || pendingLineIds.length > 0}
+                        disabled={isLoading || pendingLineIds.length > 0 || hasProblems}
                         errorMessages={t.cart.summary.checkoutErrors}
                         initialProfile={invoicePrefill}
                         label={t.cart.summary.invoiceSubmit}

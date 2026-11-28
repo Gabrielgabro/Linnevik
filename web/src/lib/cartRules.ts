@@ -23,15 +23,26 @@ export class CartRuleError extends Error {
   }
 }
 
+/** Högsta antal på en rad (§5.3). */
+export const MAX_LINE_QUANTITY = 10_000;
+
+/**
+ * Beställningsvara (§2.1). `MTO` och `SAMPLE_ONLY` betyder samma sak, och
+ * detta är det enda stället som känner till taggarnas namn.
+ */
+export function isMadeToOrder(tags: readonly string[] | null | undefined): boolean {
+  return Boolean(tags?.includes('MTO') || tags?.includes('SAMPLE_ONLY'));
+}
+
 /** MTO and sample-only products use the quote/sample channel, never the cart. */
 export function assertCartProductChannel(tags: string[] | null, sku: string): void {
-  if (tags?.includes('MTO') || tags?.includes('SAMPLE_ONLY')) {
+  if (isMadeToOrder(tags)) {
     throw new CartRuleError(`${sku} går bara att beställa som prov eller offert.`, 'NOT_FOR_SALE');
   }
 }
 
 export function assertOrderable(variant: Orderability, quantity: number): void {
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10_000) {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_LINE_QUANTITY) {
     throw new CartRuleError(`Ogiltigt antal för ${variant.sku}.`, 'INVALID_QUANTITY');
   }
   if (!variant.active || !variant.availableForSale) {
@@ -54,5 +65,24 @@ export function assertOrderable(variant: Orderability, quantity: number): void {
       `Det finns bara ${variant.inventoryQuantity} av ${variant.sku} i lager.`,
       'INSUFFICIENT_STOCK'
     );
+  }
+}
+
+/**
+ * Varför en rad som redan ligger i korgen inte går att köpa just nu, eller
+ * `null`. Samma prövning som när raden läggs dit, så att korgen kan säga det
+ * direkt och inte först i kassan (§5.2).
+ */
+export function lineProblem(
+  line: Orderability & { tags: string[] | null },
+  quantity: number
+): CartRuleError['code'] | null {
+  try {
+    assertCartProductChannel(line.tags, line.sku);
+    assertOrderable(line, quantity);
+    return null;
+  } catch (error) {
+    if (error instanceof CartRuleError) return error.code;
+    throw error;
   }
 }
