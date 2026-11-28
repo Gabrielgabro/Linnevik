@@ -1,0 +1,1 @@
+When it comes to back-end and functionality, everything in this project has its origins from rules/source_of_truth.md. When changing there, you should be surgical and not verbose, every change there should check if it doesnt collide or overalp with other rules. That document should as tight and coherent as possible. 
