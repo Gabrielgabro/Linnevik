@@ -182,7 +182,8 @@
     Webbläsaren skickar bara vilken variant och hur många. Annars kunde en
     kund ändra sitt eget pris. Varukorgen räknas om varje gång den visas,
     med samma regler som kassan, så att kunden aldrig ser ett pris och
-    betalar ett annat.
+    betalar ett annat. Summan i varukorgen är den kassan tar: varor,
+    rabattkod, frakt och moms.
 
 4.4 Det finns inga kundpriser i webbshoppen. Ett avtalspris ges med manuell
     faktura och eget styckpris (§10.3).
@@ -205,7 +206,8 @@
 
 4.8 En rabattkod ger procent, ett fast belopp eller fri frakt. Den kan ha
     ett lägsta ordervärde, giltighetsdatum, ett totalt antal användningar och
-    ett antal per kund. Stora och små bokstäver spelar ingen roll.
+    ett antal per kund. Datumen är hela dagar i svensk tid. Stora och små
+    bokstäver spelar ingen roll.
 
 4.9 Rabatten räknas på varorna, aldrig på frakten. Det som Stripe drar ska
     vara exakt det belopp som ordern visade.
@@ -275,6 +277,9 @@
       på raden.
     * Varje knapp gör en sak, en gång, även vid dubbelklick och långsamt
       nät.
+    * Har raden ändrats i en annan flik nekas ändringen, och varukorgen
+      läses om.
+    * Går varukorgen inte att läsa sägs det. Den visas aldrig som tom.
 
     Vart och ett av fallen har ett test (§17.3).
 
@@ -295,7 +300,8 @@
 
 6.4 Ordern är betald när Stripe säger det, aldrig tidigare. Sidan kunden
     kommer till efteråt visar orderns riktiga läge och uppdaterar sig tills
-    betalningen har kommit in.
+    betalningen har kommit in. Efter ett fakturaköp visas den bara för
+    företagets inloggade webbkonton.
 
 6.5 Vilka betalsätt som visas bestäms i Stripe, inte i koden.
 
@@ -505,6 +511,10 @@
      manuell faktura skapar aldrig något webbkonto och flyttar aldrig ett
      befintligt till ett annat företag (se B4).
 
+10.9 Samma faktura skapas inte två gånger. En likadan inskickning inom två
+     minuter avvisas och pekar på den första, vare sig den kommer från ett
+     dubbelklick, en annan flik eller en annan admin.
+
 
 # 11. Företag, kunder och webbkonton
 
@@ -563,9 +573,9 @@
 # 12. Inloggning
 
 12.1 Det finns inga lösenord för webbkonton. Kunden skriver sin e-post och
-     får en länk. Länken gäller i 15 minuter och kan användas en gång. Den
-     öppnar en sida med en knapp, så att e-postens säkerhetsskanner inte
-     kan logga in i kundens ställe.
+     får en länk. Länken gäller i 15 minuter och kan användas en gång, i en
+     webbläsare. Den öppnar en sida med en knapp, så att e-postens
+     säkerhetsskanner inte kan logga in i kundens ställe.
 
 12.2 En inloggning gäller i 30 dagar.
 
@@ -711,7 +721,7 @@ A2  *Rättad.* §1.5. **Kudde Eric 60 x 80 går inte att köpa på svenska sidan
     50 x 70. Samma fel fanns i 24 av 48 varianter: gemener, mellanslag och
     oöversatta engelska namn. *Rättad* av `drizzle/0044`.
 
-A3  §1.7, §1.11. **Engelska sidan halkar efter.** Ingenting i admin
+A3  *Rättad.* §1.7, §1.11. **Engelska sidan halkar efter.** Ingenting i admin
     skriver `option_values_en` eller `handle_en`. Nya produkter ger därför
     404 på /en. På produkter som har skapats eller kopierats efter
     migrering 0040 går bara den första varianten att välja. De engelska
@@ -824,12 +834,13 @@ A28 *Rättad* av `drizzle/0043`. §3.2. Franzén-varianterna har ett
     påhittat lager på 1000. De är lagerförda, och lagret begränsar hur
     mycket som kan köpas.
 
-A29 §7.5. Fakturakassan har ingen egen leveransadress. Företagets adress
+A29 *Rättad.* §7.5. Fakturakassan har ingen egen leveransadress. Företagets adress
     används alltid som båda (`web/app/api/invoice/route.ts:426`).
 
-A30 §2.1. Koden skiljer på taggarna. Mängdrabatt och minsta antal gäller
+A30 *Rättad.* §2.1. Koden skiljer på taggarna. Mängdrabatt och minsta antal gäller
     bara `MTO`, inte `SAMPLE_ONLY` (`pricingRules.ts`, `cartDb.ts:142`).
-    Behåll en tagg och ta bort den andra.
+    Båda taggarna finns kvar och läses på ett enda ställe
+    (`cartRules.ts`, `isMadeToOrder`).
 
 A31 *Rättad* av `drizzle/0048`. §15.6. Kommentarer finns i dag som ett enda textfält på order, företag
     och provbeställning. Det skrivs över och sparar varken vem eller när.
@@ -837,6 +848,15 @@ A31 *Rättad* av `drizzle/0048`. §15.6. Kommentarer finns i dag som ett enda te
 A32 *Rättad.* §11.1, §11.6. Webbkontot har ett eget org-nummer
     (`customers.tax_id`). Admin kan ändra det, och fakturakassan använder
     det när företaget saknar ett. Kolumnen läses och skrivs inte längre.
+
+A33 *Rättad* av `drizzle/0051`–`0053`. Fynden i stresstestet 2026-11-28
+    (`audits/2026-11-28-ui-stress-test.md`), mot §1.8, §1.13, §3.6, §4.3,
+    §4.8, §5.2, §5.4, §6.4, §8.10, §9.9, §10.9 och §12.1. De tre värsta: två
+    bilder på samma plats dubblade korgraden och beloppet i kassan, ingen
+    retur gick att registrera, och bekräftelsen efter ett fakturaköp gick
+    att läsa utan inloggning. Testen ligger i
+    `web/tests/db/stressFindings.test.ts` och
+    `web/e2e/stressFindings.spec.ts`.
 
 
 # Bilaga B. Beslut som behöver bekräftas
