@@ -3,6 +3,7 @@ import { readJson, requireAdmin, routeId } from '@/lib/adminRoute';
 import { getOrderById } from '@/lib/ordersDb';
 import { applyOrderAction, ORDER_ACTION_LABEL, OrderActionError, type OrderAction } from '@/lib/orderActions';
 import { RefundError } from '@/lib/orderRefunds';
+import { InvoiceError } from '@/lib/invoicesDb';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -47,7 +48,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       });
     }
   } catch (error) {
-    if (error instanceof OrderActionError || error instanceof RefundError) {
+    if (error instanceof OrderActionError || error instanceof RefundError || error instanceof InvoiceError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     console.error('[admin] Order action failed:', error);

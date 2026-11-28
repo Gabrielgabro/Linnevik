@@ -17,6 +17,10 @@ import { refundVatMinor } from '@/lib/vat';
 import { formatMinor } from '@/lib/money';
 import { claimRefundAmount, recordRefund, syncRefundedTotal, type OrderWithItems } from '@/lib/ordersDb';
 import { issueCreditNote } from '@/lib/invoicesDb';
+import { raiseAlert } from '@/lib/opsAlerts';
+import { getDb } from '@/lib/db';
+import { refunds } from '@/lib/db/schema';
+import { eq } from 'drizzle-orm';
 import { sendInvoiceEmail } from '@/lib/orderEmails';
 import type { RefundRow } from '@/lib/db/schema';
 
@@ -66,6 +70,23 @@ export async function refundOrder(input: {
     orderTotalMinor: order.totalMinor,
   });
   const reason = input.reason ?? 'requested_by_customer';
+
+  // Ett nytt försök med samma nyckel efter att kreditfakturan föll. Pengarna
+  // är redan bokade, så bara kreditfakturan görs (plan.md, F3). Förr föll
+  // försöket på att beloppet redan var återbetalt, och kreditfakturan blev
+  // aldrig av.
+  if (bank) {
+    const [earlier] = await getDb()
+      .select()
+      .from(refunds)
+      .where(eq(refunds.stripeRefundId, `bank_${order.id}_${input.requestKey}`))
+      .limit(1);
+    if (earlier) {
+      const creditNoteNumber = await creditNoteFor(earlier, input.actor);
+      return { refund: earlier, creditNoteNumber };
+    }
+  }
+
   if (!(await claimRefundAmount(order.id, amountMinor))) {
     throw new RefundError('Beloppet överskrider vad som återstår att återbetala. Ladda om ordern.');
   }
@@ -83,9 +104,7 @@ export async function refundOrder(input: {
         note: input.note ?? null,
         actor: input.actor,
       });
-      const creditNote = await issueCreditNote({ refundId: refund.id, amountMinor, taxMinor, actor: input.actor });
-      await sendInvoiceEmail(creditNote);
-      return { refund, creditNoteNumber: creditNote.number };
+      return { refund, creditNoteNumber: await creditNoteFor(refund, input.actor) };
     }
 
     const stripeRefund = await getStripe().refunds.create(
@@ -120,5 +139,37 @@ export async function refundOrder(input: {
       console.error('[Refund] Could not release the claimed amount:', releaseError);
     });
     throw error;
+  }
+}
+
+/**
+ * Kreditfakturan för en återbetalning via bank. Faller den står
+ * återbetalningen kvar, eftersom pengarna redan har gått tillbaka. Admin får
+ * ett larm och kan försöka igen med samma belopp; då görs bara kreditfakturan.
+ */
+async function creditNoteFor(refund: RefundRow, actor: string): Promise<number> {
+  try {
+    const creditNote = await issueCreditNote({
+      refundId: refund.id,
+      amountMinor: refund.amountMinor,
+      taxMinor: refund.taxMinor,
+      actor,
+    });
+    await sendInvoiceEmail(creditNote);
+    return creditNote.number;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'okänt fel';
+    await raiseAlert({
+      kind: 'order.credit_note_failed',
+      key: `order:${refund.orderId}:credit:${refund.id}`,
+      subject: `Order ${refund.orderId}: återbetalningen är bokförd men kreditfakturan saknas`,
+      detail: { order: refund.orderId, återbetalning: refund.id, belopp: refund.amountMinor, fel: reason },
+      href: `/admin/orders/${refund.orderId}`,
+    });
+    throw new RefundError(
+      `Återbetalningen är registrerad, men kreditfakturan kunde inte skapas: ${reason} ` +
+        'Rätta felet och registrera samma belopp igen, så görs bara kreditfakturan.',
+      502
+    );
   }
 }

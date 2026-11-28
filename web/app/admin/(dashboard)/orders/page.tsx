@@ -217,7 +217,7 @@ export default async function OrdersPage({
           <EmptyState
             icon={ShoppingCart}
             title="Inga ordrar ännu"
-            description="Så fort en Stripe-checkout betalas dyker ordern upp här."
+            description="Ordrar från kortkassan, fakturakassan och manuella fakturor dyker upp här."
           />
         )
       ) : (

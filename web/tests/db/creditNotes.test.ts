@@ -24,6 +24,21 @@ vi.mock('@/lib/mailer', async importOriginal => ({
   }),
 }));
 
+const creditNoteFailures = { remaining: 0 };
+vi.mock('@/lib/invoicesDb', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/lib/invoicesDb')>();
+  return {
+    ...actual,
+    issueCreditNote: vi.fn(async (input: Parameters<typeof actual.issueCreditNote>[0]) => {
+      if (creditNoteFailures.remaining > 0) {
+        creditNoteFailures.remaining -= 1;
+        throw new Error('Fakturaservern svarade inte.');
+      }
+      return actual.issueCreditNote(input);
+    }),
+  };
+});
+
 import { getDb } from '@/lib/db';
 import { clients, invoices, orders } from '@/lib/db/schema';
 import { createManualInvoice } from '@/lib/manualInvoice';
@@ -162,5 +177,21 @@ describe('kreditfakturor', () => {
     const line = csv.split('\r\n').find(row => row.includes(`;${orderId};`));
     expect(line).toBeTruthy();
     expect(line!.endsWith(`;${creditNoteNumber}`)).toBe(true);
+  });
+
+  it('görs vid nästa försök om den föll första gången, och admin larmas (F3)', async () => {
+    const { orderId } = await paidInvoiceOrder();
+    creditNoteFailures.remaining = 1;
+    const failed = await refund(orderId, 3_000, 'faller-forst');
+    expect(failed.status).toBe(502);
+    expect((await failed.json()).error).toContain('Återbetalningen är registrerad');
+    const alert = await getDb().execute(sql`select 1 from ops_alerts where kind = 'order.credit_note_failed' and subject like ${`Order ${orderId}:%`}`);
+    expect(alert.rows).toHaveLength(1);
+
+    const retried = await refund(orderId, 3_000, 'faller-forst');
+    expect(retried.status).toBe(201);
+    expect((await retried.json()).creditNoteNumber).toBeGreaterThan(0);
+    const [order] = await getDb().select().from(orders).where(eq(orders.id, orderId));
+    expect(order.refundedMinor).toBe(3_000);
   });
 });
