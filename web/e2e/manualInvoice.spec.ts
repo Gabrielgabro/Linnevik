@@ -54,8 +54,13 @@ test('admin skapar en manuell faktura från formuläret', async ({ page }) => {
   await expect(create).toBeEnabled();
   await create.click();
 
-  await expect(page).toHaveURL(/\/admin\/orders\/\d+$/);
-  const orderId = Number(page.url().split('/').pop());
+  // Granskningsmiljön skickar inga mejl. Då står sidan kvar med en länk
+  // till ordern i stället för att byta sida (F9); annars öppnas ordern.
+  const unsent = page.getByRole('link', { name: /Öppna order #\d+/ });
+  await expect(unsent.or(page.getByRole('heading', { name: /E2E Hotellet/ }))).toBeVisible();
+  const orderId = (await unsent.count())
+    ? Number((await unsent.textContent())!.replace(/\D/g, ''))
+    : Number(page.url().split('/').pop());
   const [order] = await sql`
     select o.payment_method, o.subtotal_minor, i.number
     from orders o left join invoices i on i.order_id = o.id

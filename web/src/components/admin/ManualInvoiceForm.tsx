@@ -8,6 +8,7 @@ import { Plus, Search, Trash2 } from 'lucide-react';
 import { Button, ErrorNote, Field, Label } from '@/components/admin/Fields';
 import { Notice, Panel, Tag } from '@/components/admin/ui';
 import { formatMinor, toMinor } from '@/lib/money';
+import { adminRequest } from '@/lib/adminRequest';
 import type { InvoiceClientOption, InvoiceVariantOption, ManualQuote } from '@/lib/manualInvoice';
 import {
   MANUAL_INVOICE_DUE_DAYS_MAX,
@@ -160,12 +161,18 @@ export default function ManualInvoiceForm({
   variants,
   defaultDueDays,
   bankgiro,
+  bankAccount,
+  commerceEnabled,
 }: {
   clients: InvoiceClientOption[];
   variants: InvoiceVariantOption[];
   defaultDueDays: number;
   /** Bankgirot som står på fakturan; null om det inte är inställt. */
   bankgiro: string | null;
+  /** Sant när ett bankkonto är inställt. Räcker för fakturan när bankgiro saknas. */
+  bankAccount: boolean;
+  /** OWNED_COMMERCE_ENABLED. Avstängd kassa nekar fakturan på servern. */
+  commerceEnabled: boolean;
 }) {
   const router = useRouter();
 
@@ -304,6 +311,9 @@ export default function ManualInvoiceForm({
   // ── Skapa ──
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Fakturan som skapades men vars mejl inte gick i väg. Sidan står då kvar
+  // med en länk till ordern i stället för att byta sida tyst.
+  const [unsent, setUnsent] = useState<number | null>(null);
 
   const dueDaysNumber = Number(dueDays);
   const dueDaysError =
@@ -322,7 +332,10 @@ export default function ManualInvoiceForm({
     : [];
 
   const blockers = [
-    !bankgiro && 'Bankgirot är inte inställt (INVOICE_BANKGIRO).',
+    // Servern nekar med 503, men först efter bekräftelsedialogen. Bättre att
+    // säga det innan admin fyllt i allt.
+    !commerceEnabled && 'Den egna kassan är avstängd (OWNED_COMMERCE_ENABLED).',
+    !bankgiro && !bankAccount && 'Bankgirot är inte inställt (INVOICE_BANKGIRO).',
     !client && 'Välj en kund.',
     missingRecipient.length > 0 && `Fyll i ${missingRecipient.join(', ')}.`,
     !lines.length && 'Lägg till minst en produkt.',
@@ -336,7 +349,7 @@ export default function ManualInvoiceForm({
   ].filter((value): value is string => Boolean(value));
 
   async function submit() {
-    if (submitting || blockers.length || !quote || !client) return;
+    if (submitting || unsent !== null || blockers.length || !quote || !client) return;
     const ok = window.confirm(
       `Skapa och skicka faktura på ${formatMinor(quote.totalMinor, quote.currency)} inkl. moms till ${companyName} (${email})?\n\n` +
         'Lagret reserveras, fakturan skapas som pdf med bankgiro och OCR, och kunden får fakturamejlet direkt.'
@@ -344,10 +357,13 @@ export default function ManualInvoiceForm({
     if (!ok) return;
     setSubmitting(true);
     setError(null);
-    const response = await fetch('/api/admin/invoices', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const result = await adminRequest<{ orderId: number; emailed?: boolean }>('/api/admin/invoices', {
+      // Ett svar utan felmeddelande (en timeout, ett 502 från plattformen)
+      // säger inte att fakturan saknas: den kan ha skapats innan svaret
+      // tappades.
+      fallbackError:
+        'Fakturan kunde inte skapas, eller så skapades den utan att svaret kom fram. Titta i orderlistan innan du försöker igen.',
+      body: {
         clientId: client.id,
         recipient: {
           email,
@@ -362,15 +378,27 @@ export default function ManualInvoiceForm({
         daysUntilDue: dueDaysNumber,
         memo,
         note,
-      }),
-    }).catch(() => null);
-    const data = response ? await response.json().catch(() => ({})) : {};
-    if (!response?.ok) {
+      },
+    });
+    if (!result.ok) {
       setSubmitting(false);
-      setError(data.error ?? 'Fakturan kunde inte skapas.');
+      // Ett nätverksfel betyder inte att fakturan saknas — anropet kan ha
+      // gått fram och bara svaret tappats. Ett nytt klick hade då gjort två.
+      setError(
+        result.status === 0
+          ? 'Kunde inte nå servern. Fakturan kan ha skapats ändå. Titta i orderlistan innan du försöker igen.'
+          : result.error
+      );
       return;
     }
-    router.push(`/admin/orders/${data.orderId}`);
+    if (result.data.emailed === false) {
+      // Knappen står kvar som låst: fakturan finns, och ett nytt klick hade
+      // gjort en till.
+      setUnsent(result.data.orderId);
+      router.refresh();
+      return;
+    }
+    router.push(`/admin/orders/${result.data.orderId}`);
     router.refresh();
   }
 
@@ -674,7 +702,9 @@ export default function ManualInvoiceForm({
               ? 'Räknar…'
               : bankgiro
                 ? `Bankgiro ${bankgiro}`
-                : undefined
+                : bankAccount
+                  ? 'Bankkonto'
+                  : undefined
           }
         >
           {quote ? (
@@ -720,8 +750,16 @@ export default function ManualInvoiceForm({
           </Notice>
         )}
         <ErrorNote>{error}</ErrorNote>
+        {unsent !== null && (
+          <Notice tone="warn" title="Mejlet skickades inte">
+            Fakturan är skapad men mejlet till kunden skickades inte. Skicka det igen från ordern.{' '}
+            <Link href={`/admin/orders/${unsent}`} className="font-medium text-ink underline">
+              Öppna order #{unsent}
+            </Link>
+          </Notice>
+        )}
 
-        <Button type="button" onClick={submit} disabled={submitting || blockers.length > 0}>
+        <Button type="button" onClick={submit} disabled={submitting || unsent !== null || blockers.length > 0}>
           {submitting ? 'Skapar fakturan…' : 'Skapa och skicka faktura'}
         </Button>
         {blockers.length > 0 && <p className="text-[12.5px] text-ink-3">{blockers[0]}</p>}

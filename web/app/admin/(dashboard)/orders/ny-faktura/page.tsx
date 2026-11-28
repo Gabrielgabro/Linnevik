@@ -39,7 +39,9 @@ export default async function NewInvoicePage() {
         clients={clients}
         variants={variants}
         defaultDueDays={INVOICE_DUE_DAYS}
-        bankgiro={payment?.bankgiro ?? (payment?.bankAccount ? 'bankkonto' : null)}
+        bankgiro={payment?.bankgiro ?? null}
+        bankAccount={Boolean(payment?.bankAccount)}
+        commerceEnabled={ready}
       />
     </>
   );
