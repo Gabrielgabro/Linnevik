@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { Button, ErrorNote, Field } from '@/components/admin/Fields';
 import Panel from '@/components/admin/ui/Panel';
 import { formatMinor } from '@/lib/money';
+import { adminRequest } from '@/lib/adminRequest';
 
 type Summary = {
   orders: number;
@@ -46,24 +47,36 @@ export default function ExportPanel({ icon }: { icon?: React.ReactNode }) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Ett tömt eller bakvänt datum ger ingen period. Förr frågade sidan ändå,
+  // visade ett allmänt fel, och länkarna öppnade ett JSON-fel (plan.md, F17).
+  const periodError = !/^\d{4}-\d{2}-\d{2}$/.test(period.from) || !/^\d{4}-\d{2}-\d{2}$/.test(period.to)
+    ? 'Välj både ett från- och ett till-datum.'
+    : period.from > period.to
+      ? 'Från-datumet ligger efter till-datumet.'
+      : null;
   useEffect(() => {
+    if (periodError) {
+      setSummary(null);
+      setError(null);
+      return;
+    }
     let cancelled = false;
     setError(null);
-    fetch(`/api/admin/export/summary?from=${period.from}&to=${period.to}`)
-      .then(response => (response.ok ? response.json() : Promise.reject(new Error('fel'))))
-      .then(data => {
-        if (!cancelled) setSummary(data.summary);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setSummary(null);
-          setError('Kunde inte räkna fram perioden.');
-        }
-      });
+    adminRequest<{ summary: Summary }>(`/api/admin/export/summary?from=${period.from}&to=${period.to}`, {
+      fallbackError: 'Kunde inte räkna fram perioden.',
+    }).then(result => {
+      if (cancelled) return;
+      if (result.ok) {
+        setSummary(result.data.summary);
+      } else {
+        setSummary(null);
+        setError(result.error);
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [period]);
+  }, [period, periodError]);
 
   const query = `from=${period.from}&to=${period.to}`;
 
@@ -128,7 +141,7 @@ export default function ExportPanel({ icon }: { icon?: React.ReactNode }) {
             </div>
           </dl>
         )}
-        <ErrorNote>{error}</ErrorNote>
+        <ErrorNote>{periodError ?? error}</ErrorNote>
       </Panel>
 
       <Panel title="Filer" meta="CSV med semikolon och BOM, så att svensk Excel öppnar dem rätt.">
@@ -137,15 +150,17 @@ export default function ExportPanel({ icon }: { icon?: React.ReactNode }) {
             till klientsidiga övergångar, och då laddas ingen fil ner. */}
         <div className="flex flex-wrap gap-3">
           <a
-            href={`/api/admin/export?kind=orders&${query}`}
-            className="inline-flex items-center gap-2 rounded-ctl border border-rule px-3.5 py-2 text-[13.5px] text-ink hover:bg-plane"
+            href={periodError ? undefined : `/api/admin/export?kind=orders&${query}`}
+            aria-disabled={Boolean(periodError)}
+            className="inline-flex items-center gap-2 rounded-ctl border border-rule px-3.5 py-2 text-[13.5px] text-ink hover:bg-plane aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             {icon}
             Ordrar i perioden
           </a>
           <a
-            href={`/api/admin/export?kind=refunds&${query}`}
-            className="inline-flex items-center gap-2 rounded-ctl border border-rule px-3.5 py-2 text-[13.5px] text-ink hover:bg-plane"
+            href={periodError ? undefined : `/api/admin/export?kind=refunds&${query}`}
+            aria-disabled={Boolean(periodError)}
+            className="inline-flex items-center gap-2 rounded-ctl border border-rule px-3.5 py-2 text-[13.5px] text-ink hover:bg-plane aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             {icon}
             Återbetalningar i perioden
