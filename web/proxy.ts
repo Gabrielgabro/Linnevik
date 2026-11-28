@@ -62,9 +62,15 @@ export async function proxy(request: NextRequest) {
   );
 
   if (pathnameLocale) {
-    // <html lang> comes from the [locale] segment in app/[locale]/layout.tsx,
-    // so nothing needs to be passed along here.
-    return NextResponse.next();
+    // <html lang> comes from the [locale] segment in app/[locale]/layout.tsx.
+    // Server actions (registration, login link, account) post to the page
+    // path and read the language from this header via getServerLanguage().
+    // Without it they fell back to the cookie, and a visitor who came straight
+    // to /en got Swedish errors and a Swedish login link (plan.md, H6).
+    // No page reads headers(), so this does not make cached pages dynamic.
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set('x-linnevik-locale', pathnameLocale); // LOCALE_HEADER i src/lib/language.ts
+    return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
   // Redirect to default locale if no locale in URL

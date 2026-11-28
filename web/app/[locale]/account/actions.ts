@@ -4,8 +4,8 @@ import { getCurrentCustomerFromCookies } from '@/lib/customerAccount';
 import { CUSTOMER_SESSION_COOKIE } from '@/lib/customerSession';
 import { deletePortalAccount } from '@/lib/clientsDb';
 import { getTranslations, type Translations } from '@/lib/getTranslations';
+import { getServerLanguage } from '@/lib/language';
 import { cookies } from 'next/headers';
-import { DEFAULT_LANGUAGE, isSupportedLanguage, type Language } from '@/lib/languageConfig';
 import { loadCompanyProfile, OrgNumberLockedError, saveCompanyProfile } from '@/lib/commerceOperations';
 import { resolveCompanyProfile, type CompanyProfileGap } from '@/lib/companyProfile';
 
@@ -27,10 +27,8 @@ export type CompanyProfileState = {
 };
 
 async function getActionTranslations(): Promise<Translations> {
-    const cookieStore = await cookies();
-    const locale = cookieStore.get('NEXT_LOCALE')?.value;
-    const lang: Language = locale && isSupportedLanguage(locale) ? locale : DEFAULT_LANGUAGE;
-    return getTranslations(lang);
+    // Språket i adressen, inte bara kakan (plan.md, H6).
+    return getTranslations(await getServerLanguage());
 }
 
 function readFields(formData: FormData): CompanyFields {
