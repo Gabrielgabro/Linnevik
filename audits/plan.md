@@ -313,60 +313,60 @@ webbkonton, **H** hemsidan. Lager A (kontrakten) är gjord för alla fyra.
 | K7 | Ny produkt | En ny tom produkt blir aktiv direkt. | §1.11 | 2 | Rättad (`343f700`) |
 | K8 | Rabattkoder och frakt | Felmeddelanden på engelska. Ett procentvärde med decimaler avvisas, och över 100 % godtas. | §15.4, §4.8 | 3 | Rättad (`06a4488`) |
 | K9 | Produkter | "Kopplad till Stripe" visas som krav för publicering, fast kassan skapar Stripe-produkten själv. | §6 | 3 | Rättad |
-| K10 | Radera produkt | Kundernas varukorgsrader försvinner i tysthet. | §1.10 | 3 | Öppen |
-| K11 | Mängdrabatt, Rabattkoder | Texterna säger att kassan debiterar efter mängdrabatten och att koder bara gäller kortkassan. | §4.7, §4.11 | 3 | Öppen |
-| K12 | Ny variant | Startlagret ger ingen rad i lagerhistoriken. | §2 | 3 | Öppen |
-| K13 | Prisbild, Franzén | Tillämpa flera priser stannar vid första felet utan att sidan uppdateras. | §4.15 | 3 | Öppen |
-| K14 | Ny produkt, Duplicera | Knappen blir klickbar igen innan sidbytet. Två klick kan ge två produkter. | | 3 | Öppen |
-| K15 | Katalog | Fel som sväljs: alt-text, förslag, mängdrabatt vid nätverksfel. Kategoribyte loggas utan innehåll. | §15.2 | 3 | Öppen |
-| K16 | API | Routes utan anropare: `suggestions/apply`, och GET på products, collections, pricing-config, discounts, shipping. | | 4 | Öppen |
+| K10 | Radera produkt | Kundernas varukorgsrader försvinner i tysthet. | §1.10 | 3 | Rättad (`7ce30aa`) |
+| K11 | Mängdrabatt, Rabattkoder | Texterna säger att kassan debiterar efter mängdrabatten och att koder bara gäller kortkassan. | §4.7, §4.11 | 3 | Rättad (`78c9d2b`) |
+| K12 | Ny variant | Startlagret ger ingen rad i lagerhistoriken. | §2 | 3 | Rättad (`5da1f36`) |
+| K13 | Prisbild, Franzén | Tillämpa flera priser stannar vid första felet utan att sidan uppdateras. | §4.15 | 3 | Rättad (`31d5e27`) |
+| K14 | Ny produkt, Duplicera | Knappen blir klickbar igen innan sidbytet. Två klick kan ge två produkter. | | 3 | Rättad (`31d5e27`) |
+| K15 | Katalog | Fel som sväljs: alt-text, förslag, mängdrabatt vid nätverksfel. Kategoribyte loggas utan innehåll. | §15.2 | 3 | Rättad (`31d5e27`, `5da1f36`) |
+| K16 | API | Routes utan anropare: `suggestions/apply`, och GET på products, collections, pricing-config, discounts, shipping. | | 4 | Rättad (`61ed7f3`) |
 | F1 | Bankbetalning | Att registrera en betalning tar bort pausen på ordern. Den hamnar i Att skicka. Samma sak när en pausad kortorder betalas. | §8.9 | 2 | Rättad (`0017392`) |
 | F2 | Leverans, Retur | Formulären kan skickas två gånger. Två leveranser och två mejl, eller dubbel återföring av lager. | §8.9, §8.10 | 2 | Rättad (`c969251`) |
-| F3 | Återbetalning | Faller kreditfakturan efter återbetalningen går den inte att göra om. Avboka ger ett allmänt fel. | §9, §8.11 | 2 | Misstänkt, ska prövas |
-| F4 | Alla knappar i försäljning | Vid nätverksfel fastnar knappen ("Registrerar…", "Återbetalar…") utan meddelande. | | 3 | Delvis rättad: ordersidan, betalningsrutan, rabattkoder. Kvar: kommentarer, prov, larm, katalog |
+| F3 | Återbetalning | Faller kreditfakturan efter återbetalningen går den inte att göra om. Avboka ger ett allmänt fel. | §9, §8.11 | 2 | Rättad (`6b5c514`) |
+| F4 | Alla knappar i försäljning | Vid nätverksfel fastnar knappen ("Registrerar…", "Återbetalar…") utan meddelande. | | 3 | Rättad (`c969251`, `cc7a371`, `d845f08`) |
 | F5 | Betalningsrutan | Texter om Stripe-fakturor: "markeras som betald i Stripe", "Kunde inte läsa fakturan i Stripe", status på engelska. | A17 | 3 | Rättad (`cc7a371`) |
 | F6 | Historik | En bankbetald order visar "Betald med kort". | §15.2 | 3 | Rättad (`cc7a371`) |
-| F7 | Order | Interna noteringar på återbetalning och leverans, och skälet vid paus, visas ingenstans. | A31 | 3 | Öppen |
+| F7 | Order | Interna noteringar på återbetalning och leverans, och skälet vid paus, visas ingenstans. | A31 | 3 | Rättad (`659b1b7`) |
 | F8 | Återbetalning | Beloppsfelet anges i öre fast fältet är i kronor. | | 3 | Rättad (`c969251`) |
-| F9 | Faktura, leverans, betalning | Att mejlet inte skickades visas aldrig för admin. | §9, §8.9 | 3 | Öppen |
+| F9 | Faktura, leverans, betalning | Att mejlet inte skickades visas aldrig för admin. | §9, §8.9 | 3 | Rättad (`cc7a371`, `00b2adb`) |
 | F10 | Order | Fel skäl visas när en order inte går att skicka (t.ex. pausad). | §8.9 | 3 | Rättad (`c969251`) |
 | F11 | Återbetalning | Ett nytt försök med annat belopp kan återanvända en förbrukad nyckel hos Stripe. | | 3 | Rättad (`c969251`) |
-| F12 | Ny faktura | Vid nätverksfel kan ett nytt försök ge två fakturor. | §9 | 3 | Öppen |
-| F13 | Order | Kreditfakturor har ingen länk i admin. | §9 | 3 | Öppen |
+| F12 | Ny faktura | Vid nätverksfel kan ett nytt försök ge två fakturor. | §9 | 3 | Rättad (`00b2adb`) |
+| F13 | Order | Kreditfakturor har ingen länk i admin. | §9 | 3 | Rättad (`659b1b7`) |
 | F14 | Order | Återbetalningsformuläret visas på obetalda ordrar. | | 4 | Rättad (`c969251`) |
 | F15 | Avboka | Texten säger "Fakturan makuleras" även för kortordrar. | | 4 | Rättad (`c969251`) |
-| F16 | Ny faktura | Med bara bankkonto visas "Bankgiro bankkonto". Kassan avstängd stoppas först efter bekräftelsen. | | 4 | Öppen |
-| F17 | Export | Ett tömt datum ger ett allmänt fel, och nedladdningslänkarna öppnar ett JSON-fel. | §16 | 4 | Öppen |
-| F18 | Driftlarm, Ordrar | Larmtypen `order.credit_note_failed` höjs aldrig. Den tomma orderlistan nämner bara Stripe-checkout. | | 4 | Öppen |
-| F19 | API | Routes utan anropare: GET på orders, orders/[id], sample-requests/[id]. | | 4 | Öppen |
+| F16 | Ny faktura | Med bara bankkonto visas "Bankgiro bankkonto". Kassan avstängd stoppas först efter bekräftelsen. | | 4 | Rättad (`00b2adb`) |
+| F17 | Export | Ett tömt datum ger ett allmänt fel, och nedladdningslänkarna öppnar ett JSON-fel. | §16 | 4 | Rättad (`c2e9226`) |
+| F18 | Driftlarm, Ordrar | Larmtypen `order.credit_note_failed` höjs aldrig. Den tomma orderlistan nämner bara Stripe-checkout. | | 4 | Rättad (`6b5c514`) |
+| F19 | API | Routes utan anropare: GET på orders, orders/[id], sample-requests/[id]. | | 4 | Rättad (`61ed7f3`) |
 | C1 | Företag | Formuläret saknar land. Att spara ett utländskt företag sätter landet till SE eller misslyckas varje gång. | §11.2 | 2 | Rättad (`40ce87c`) |
 | C2 | Webbkonto | En e-post som redan finns ger ett rått SQL-fel och lägger till en kontaktperson ingen bett om. | §11 | 2 | Rättad (`08eb47e`) |
 | C3 | Radera företag | Ett företag med obetalda fakturor går att radera. | §11.11, B6 | 2 | Rättad (`63799b9`) |
 | C4 | Webbkonto | Kontot har ett eget fält för org.nr som fakturakassan faller tillbaka på. Två källor till org-numret. | §11.1, B5 | 3 | Rättad (A32) |
 | C5 | Webbkonto | Status och orderstatus på engelska. Felmeddelanden på engelska. | §15.4 | 3 | Rättad (`48ed7c1`) |
-| C6 | Besökare | Ett klick på en annan period kan tappas, och sidan visar fel period i upp till 30 s. | | 3 | Öppen |
+| C6 | Besökare | Ett klick på en annan period kan tappas, och sidan visar fel period i upp till 30 s. | | 3 | Rättad (`4fd4ce3`) |
 | C7 | Webbkonton | Bekräftelsen säger att företaget "står kvar bland tvätterikunderna". | §11.4 | 3 | Rättad (`48ed7c1`) |
 | C8 | Webbkonto | Att spara kontot återskapar en raderad kontaktperson. | | 3 | Rättad (`08eb47e`) |
 | C9 | Nytt företag | Texten säger att fakturamejl krävs för att fakturera. Det gör det inte. | | 4 | Rättad (`48ed7c1`) |
-| C10 | Kontakter, Webbkonto | Fria anteckningar utan historik finns kvar. `scripts/seed-clients.mjs` skriver `clients.notes`. | A31 | 4 | Beslut behövs |
-| C11 | Alla knappar i företag | Vid nätverksfel fastnar knappen. Utloggning fastnar på "Loggar ut…". | | 4 | Öppen |
+| C10 | Kontakter, Webbkonto | Fria anteckningar utan historik finns kvar. `scripts/seed-clients.mjs` skriver `clients.notes`. | A31 | 4 | Delvis: importskriptet skriver kommentarer (`df59043`). Anteckningar på kontaktperson och webbkonto behålls som fritext |
+| C11 | Alla knappar i företag | Vid nätverksfel fastnar knappen. Utloggning fastnar på "Loggar ut…". | | 4 | Rättad (`d845f08`) |
 | C12 | Kontakter | Att ta bort en kontakt döljer serverns felmeddelande. | | 4 | Rättad (`48ed7c1`) |
-| C13 | Gamla sidor och routes | `/admin/customers*` är bara vidarekopplingar. `/api/admin/customers*` svarar 410. GET `/api/admin/clients` saknar anropare. | | 4 | Öppen |
+| C13 | Gamla sidor och routes | `/admin/customers*` är bara vidarekopplingar. `/api/admin/customers*` svarar 410. GET `/api/admin/clients` saknar anropare. | | 4 | Rättad (`61ed7f3`); vidarekopplingarna för gamla länkar står kvar |
 | H1 | Varukorg → fakturakassa | Efter en avbruten kortkassa svarar "Skicka faktura" att kassan redan är påbörjad, tills Stripes session går ut. | §5.5, §7 | 1 | Rättad (`1584146`) |
 | H2 | Produktsidan | "Lägg i varukorg" som misslyckas säger ingenting: lager, minsta antal, stängd butik. | §5, §6.7 | 2 | Rättad (`b3675e8`) |
 | H3 | Provbeställning | En begäran kan skickas utan produkter om produktlistan inte laddas. Listan tar högst 100 produkter (17 aktiva i dag). | §14 | 2 | Rättad (`602ce2b`) |
 | H4 | Kortkassan | Spärren för inaktiva konton före Stripe slår aldrig till, eftersom e-posten aldrig skickas. Ett inaktivt konto kan betala med kort. | §11.9, A16 | 2 | Rättad (`4425970`) |
 | H5 | Varukorg → Mina sidor | Länken "logga in för att betala mot faktura" leder till /account, som för en utloggad visar ett tomt konto utan inloggning. | §12 | 2 | Rättad (`5aea6c0`) |
-| H6 | Registrering, konto | Språket tas bara från kakan. Den som kommer direkt till /en får svenska fel och en svensk inloggningslänk. | §12 | 3 | Öppen |
+| H6 | Registrering, konto | Språket tas bara från kakan. Den som kommer direkt till /en får svenska fel och en svensk inloggningslänk. | §12 | 3 | Rättad (`12f803d`) |
 | H7 | Kassorna | Felkoder utan översättning (CART_INVALID, lager, antal). Varukorgen uppdateras inte efter ett lagerfel. | §5, §15.4 | 3 | Rättad (`e902ee9`) |
 | H8 | Kontakt, Prov | Felen är en hårdkodad engelsk `alert` och serverns svenska meddelande visas aldrig. | | 3 | Rättad (`602ce2b`) |
-| H9 | Mina sidor | Ordrar listas per person, fakturor per företag. Manuella fakturor syns aldrig på Mina sidor. | §9.6 | 3 | Öppen |
+| H9 | Mina sidor | Ordrar listas per person, fakturor per företag. Manuella fakturor syns aldrig på Mina sidor. | §9.6 | 3 | Rättad (`cd98103`) |
 | H10 | Inloggning | Ett inaktivt eller raderat konto med giltig kaka fastnar mellan /login och /account. | §11.9 | 3 | Rättad (`5aea6c0`) |
 | H11 | Mina sidor | Spara kan alltid falla på låst org.nr om numret är sparat i annan form. | §11.2 | 3 | Avfärdad: alla org.nr har rätt form i produktionen |
-| H12 | Produktsidan | Antalet rundas med produktens största minsta antal och steg, inte variantens. Servern kan då vägra. | §5 | 3 | Öppen (1 produkt berörs) |
-| H13 | Texter | `/login/forgot` talar om lösenord. Provformuläret kräver telefon, org.nr och land, fast §14.1 inte gör det. | §12.1, §14.1 | 3 | Delvis rättad (`602ce2b`): provformuläret. Kvar: `/login/forgot` |
-| H14 | Död kod | `/api/currencies`, `/api/cart`, `/api/auth/callback`, GET `/api/store/cart?id=`, oanvända komponenter. | | 4 | Öppen |
-| H15 | Kosmetiskt | Hårdkodad svenska på /en, kassans adresser pekar på produktionen även lokalt, sökningen kan visa gamla förslag. Korgen lever 30 dagar, §5.1 säger 7. | §5.1 | 4 | Öppen |
+| H12 | Produktsidan | Antalet rundas med produktens största minsta antal och steg, inte variantens. Servern kan då vägra. | §5 | 3 | Rättad (`559f13b`) |
+| H13 | Texter | `/login/forgot` talar om lösenord. Provformuläret kräver telefon, org.nr och land, fast §14.1 inte gör det. | §12.1, §14.1 | 3 | Rättad (`602ce2b`, `e0eedd1`) |
+| H14 | Död kod | `/api/currencies`, `/api/cart`, `/api/auth/callback`, GET `/api/store/cart?id=`, oanvända komponenter. | | 4 | Rättad (`61ed7f3`) |
+| H15 | Kosmetiskt | Hårdkodad svenska på /en, kassans adresser pekar på produktionen även lokalt, sökningen kan visa gamla förslag. Korgen lever 30 dagar, §5.1 säger 7. | §5.1 | 4 | Rättad (`25f4ef7`) |
 
 
 ## 9. Ordning
