@@ -19,6 +19,8 @@ type Variant = {
     price: { amount: string; currencyCode: string };
     selectedOptions: { name: string; value: string }[];
     sku?: string | null;
+    minimumOrderQuantity?: number | null;
+    orderIncrement?: number | null;
 };
 
 export default function ProductForm({
@@ -82,8 +84,12 @@ export default function ProductForm({
     }, [variants, selected]);
 
     const unitPrice = active?.price?.amount ? Number(active.price.amount) : 0;
-    // Samma trappa som servern: stegen räknas från det minsta antalet.
-    const totalUnits = snapQuantity(qty, { minimumOrderQuantity: minQty, orderIncrement: packSize || 1 });
+    // Samma trappa som servern, och den valda variantens regler: korgen prövar
+    // per variant. Förr rundades antalet med produktens strängaste regler, och
+    // servern kunde då vägra antalet för en annan variant (plan.md, H12).
+    const variantMinQty = hasMTOTag ? minQty : (active?.minimumOrderQuantity || moq || 1);
+    const variantStep = hasMTOTag ? (packSize || 1) : (active?.orderIncrement || packSize || 1);
+    const totalUnits = snapQuantity(qty, { minimumOrderQuantity: variantMinQty, orderIncrement: variantStep });
 
     // Samma funktion som servern prissätter korgen och kassan med. Priset
     // räknas i ören för att undgå flyttalsdrift och visas i kronor.
@@ -197,17 +203,17 @@ export default function ProductForm({
             {!hasSampleOnlyTag && (
                 <div className="space-y-3">
                     <label className="block text-sm font-medium text-primary uppercase tracking-wide">
-                        {t.product.quantityLabel} {packSize ? `(${t.product.packOf.replace('{size}', String(packSize))})` : ''}
+                        {t.product.quantityLabel} {variantStep > 1 ? `(${t.product.packOf.replace('{size}', String(variantStep))})` : ''}
                     </label>
                     <input
                         type="number"
-                        min={minQty}
-                        step={packSize || 1}
+                        min={variantMinQty}
+                        step={variantStep}
                         value={qtyInput}
                         onChange={e => setQtyInput(e.target.value)}
                         onBlur={() => {
-                            const num = Number(qtyInput) || minQty;
-                            setQtyInput(String(Math.max(minQty, num)));
+                            const num = Number(qtyInput) || variantMinQty;
+                            setQtyInput(String(Math.max(variantMinQty, num)));
                         }}
                         className="w-full px-4 py-3 rounded-none border-2 border-[#E7EDF1] dark:border-[#374151] bg-transparent text-primary focus:outline-none focus:border-[#0B3D2E] dark:focus:border-[#145C45] transition-colors"
                     />
@@ -215,9 +221,9 @@ export default function ProductForm({
                         {hasMTOTag ? (
                             <span>{t.product.mtoMinOrder.replace('{quantity}', String(config?.minimumOrderQuantity ?? minQty))}</span>
                         ) : (
-                            moq && <span>{t.product.minOrder.replace('{quantity}', String(moq))}</span>
+                            variantMinQty > 1 && <span>{t.product.minOrder.replace('{quantity}', String(variantMinQty))}</span>
                         )}
-                        {packSize && qty !== totalUnits && (
+                        {qty !== totalUnits && (
                             <span>{t.product.adjustedTo.replace('{quantity}', String(totalUnits))}</span>
                         )}
                     </div>

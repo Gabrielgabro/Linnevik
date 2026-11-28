@@ -411,6 +411,9 @@ export type CatalogProduct = {
         price: { amount: string; currencyCode: string };
         selectedOptions: { name: string; value: string }[];
         sku: string | null;
+        /** Variantens egna regler, som korgen prövar mot (§5). */
+        minimumOrderQuantity: number | null;
+        orderIncrement: number | null;
       };
     }[];
   };
@@ -585,6 +588,8 @@ export async function getCatalogProduct(
             value: option.value,
           })),
           sku: variant.sku,
+          minimumOrderQuantity: variant.minimum_order_quantity ?? null,
+          orderIncrement: variant.order_increment ?? null,
         },
       })),
     },
