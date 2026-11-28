@@ -65,11 +65,14 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   // Kategorikopplingarna kommer i samma anrop som fälten, men skrivs för sig:
   // de ligger i en egen tabell och ska inte röras när formuläret inte skickat
   // med dem.
+  let categoryChange: string | null = null;
   if (body.collectionIds !== undefined) {
     try {
       const collectionIds = parseIdList(body, 'collectionIds');
       const primary = parsePrimaryCollectionId(body, collectionIds);
       await setProductCollections(id, collectionIds, primary);
+      // Ett kategoribyte loggades förr med en tom lista över ändringar.
+      categoryChange = `kategorier: ${collectionIds.join(', ') || 'inga'}${primary ? `, primär ${primary}` : ''}`;
     } catch (error) {
       const message = error instanceof InputError ? error.message : 'Kunde inte spara kategorierna.';
       return NextResponse.json({ error: message }, { status: 400 });
@@ -78,7 +81,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   await record(auth.user, 'product.updated', String(id), {
     produkt: before.title,
-    ändrat: diff(before, { ...input }),
+    ändrat: [...diff(before, { ...input }), ...(categoryChange ? [categoryChange] : [])],
   });
 
   return NextResponse.json({ product });

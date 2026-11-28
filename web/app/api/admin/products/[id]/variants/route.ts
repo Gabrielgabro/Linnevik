@@ -1,3 +1,4 @@
+import { setVariantStock } from '@/lib/inventoryDb';
 import { NextRequest, NextResponse } from 'next/server';
 import { record } from '@/lib/adminActivity';
 import { readBody, requireAdmin, routeId, isUniqueViolation } from '@/lib/adminRoute';
@@ -23,8 +24,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   let variant;
   try {
+    // Startlagret sätts som en lagerrörelse, inte rakt in i raden. Förr stod
+    // lagerhistoriken tom bredvid ett saldo på N (plan.md, K12).
     variant = await createVariant(productId, {
       ...input,
+      inventoryQuantity: 0,
       sku: input.sku!,
       priceMinor: input.priceMinor!,
     });
@@ -38,6 +42,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: error.message }, { status: 404 });
     }
     throw error;
+  }
+
+  const startStock = input.inventoryQuantity ?? 0;
+  if (startStock > 0) {
+    await setVariantStock(variant.id, startStock, auth.user, 'Startlager');
+    variant = { ...variant, inventoryQuantity: startStock };
   }
 
   await record(auth.user, 'variant.created', String(variant.id), {
