@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
-import { asc, sql, eq, desc, inArray } from 'drizzle-orm';
+import { asc, sql, eq, desc, inArray, or } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
-import { invoices, orders, orderItems } from '@/lib/db/schema';
+import { customers, invoices, orders, orderItems } from '@/lib/db/schema';
 import { normalizeAddress } from '@/lib/companyProfile';
 import { readCustomerSessionValue, CUSTOMER_SESSION_COOKIE } from '@/lib/customerSession';
 
@@ -178,10 +178,23 @@ export type CustomerOrder = {
  */
 async function getOwnedCustomerOrders(customerId: number, limit: number): Promise<CustomerOrder[]> {
     const db = getDb();
+    // Köparen är företaget. Företagets ordrar visas, också de admin har
+    // fakturerat för hand, som inte har något webbkonto (§9.6). Förr syntes
+    // bara personens egna, fast pdf:en gick att hämta för hela företaget
+    // (plan.md, H9).
+    const [account] = await db
+        .select({ clientId: customers.clientId })
+        .from(customers)
+        .where(eq(customers.id, customerId))
+        .limit(1);
     const orderRows = await db
         .select()
         .from(orders)
-        .where(eq(orders.customerId, customerId))
+        .where(
+            account
+                ? or(eq(orders.customerId, customerId), eq(orders.clientId, account.clientId))
+                : eq(orders.customerId, customerId)
+        )
         .orderBy(desc(orders.createdAt))
         .limit(limit);
     if (orderRows.length === 0) return [];
