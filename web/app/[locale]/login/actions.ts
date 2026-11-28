@@ -261,37 +261,6 @@ export async function handleRegister(_: RegisterState, formData: FormData): Prom
     }
 }
 
-export type RecoverState = {
-    status: 'idle' | 'success' | 'error';
-    message?: string;
-};
-
-export async function handleRecover(_: RecoverState, formData: FormData): Promise<RecoverState> {
-    const t = await getActionTranslations();
-    const email = formData.get('email')?.toString().trim() ?? '';
-    const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!email || email.length > 254 || !EMAIL_REGEX.test(email)) {
-        return { status: 'error', message: t.forgot.errors.invalidEmail };
-    }
-
-    try {
-        const locale = await getServerLanguage();
-        const headerList = await headers();
-        await requestMagicLink({
-            email,
-            locale,
-            ip: clientIp(headerList),
-            userAgent: headerList.get('user-agent'),
-        });
-    } catch (error) {
-        // Neutral response prevents account enumeration and the user can retry.
-        console.error('[recover] Magic-link request failed:', error);
-    }
-
-    return { status: 'success', message: t.forgot.confirmation };
-}
-
 /**
  * Logout - clear authentication cookies
  */

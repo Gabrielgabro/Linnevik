@@ -252,7 +252,6 @@
     },
     "actions": {
       "signIn": "Log in",
-      "forgot": "Forgot password?",
       "create": "Create an account"
     },
     "magicLink": {
@@ -471,29 +470,6 @@
       "passwordTooShort": "Password must be at least 5 characters",
       "unexpectedError": "An unexpected error occurred.",
       "activationFailed": "Failed to activate account. Please try again."
-    }
-  },
-  "forgot": {
-    "metadata": {
-      "title": "Forgot Password",
-      "description": "Reset the password for your Linnevik account"
-    },
-    "title": "Forgot your password?",
-    "subtitle": "Enter your email address and we will send you a link to reset your password.",
-    "fields": {
-      "email": "Email address"
-    },
-    "placeholders": {
-      "email": "name@company.com"
-    },
-    "actions": {
-      "submit": "Send reset link",
-      "submitting": "Sending...",
-      "backToLogin": "Back to sign in"
-    },
-    "confirmation": "If an account exists for that email address, we have sent a reset link. Remember to check your spam folder.",
-    "errors": {
-      "invalidEmail": "Enter a valid email address"
     }
   },
   "reset": {

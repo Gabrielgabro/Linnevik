@@ -252,7 +252,6 @@
     },
     "actions": {
       "signIn": "Logga in",
-      "forgot": "Glömt lösenordet?",
       "create": "Skapa konto"
     },
     "magicLink": {
@@ -471,29 +470,6 @@
       "passwordTooShort": "Lösenordet måste vara minst 5 tecken",
       "unexpectedError": "Ett oväntat fel uppstod.",
       "activationFailed": "Kunde inte aktivera kontot. Försök igen."
-    }
-  },
-  "forgot": {
-    "metadata": {
-      "title": "Glömt lösenordet",
-      "description": "Återställ lösenordet till ditt Linnevik-konto"
-    },
-    "title": "Glömt lösenordet?",
-    "subtitle": "Ange din e-postadress så skickar vi en länk för att återställa lösenordet.",
-    "fields": {
-      "email": "E-postadress"
-    },
-    "placeholders": {
-      "email": "namn@foretag.se"
-    },
-    "actions": {
-      "submit": "Skicka återställningslänk",
-      "submitting": "Skickar...",
-      "backToLogin": "Tillbaka till inloggning"
-    },
-    "confirmation": "Om det finns ett konto med den e-postadressen har vi skickat en återställningslänk. Kolla även skräpposten.",
-    "errors": {
-      "invalidEmail": "Ange en giltig e-postadress"
     }
   },
   "reset": {
