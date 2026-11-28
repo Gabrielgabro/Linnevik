@@ -227,7 +227,7 @@ export default function CartClient({
                     })()}
 
                     <label className="mt-5 block text-sm text-secondary">
-                        Rabattkod
+                        {t.cart.summary.discountCode}
                         <input
                             value={discountCode}
                             onChange={event => setDiscountCode(event.target.value)}

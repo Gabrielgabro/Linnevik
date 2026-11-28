@@ -35,7 +35,7 @@ import {
   ownedCommerceEnabled,
   stripeIntegrationIdentifier,
 } from '@/lib/commerceConfig';
-import { getSiteUrl } from '@/lib/site';
+import { urlOnSameHost } from '@/lib/site';
 import { raiseAlert } from '@/lib/opsAlerts';
 import { retireAttempt } from '@/lib/checkoutAttempts';
 import { getServerLanguage } from '@/lib/language';
@@ -487,8 +487,8 @@ export async function POST(request: NextRequest) {
         linnevik_shipping_as_line_item: shippingAsLineItem ? 'true' : 'false',
         linnevik_vat_mode: taxMode.kind,
       },
-      success_url: getSiteUrl(`${locale}/checkout/klar?session_id={CHECKOUT_SESSION_ID}`),
-      cancel_url: getSiteUrl(`${locale}/cart`),
+      success_url: urlOnSameHost(request, `${locale}/checkout/klar?session_id={CHECKOUT_SESSION_ID}`),
+      cancel_url: urlOnSameHost(request, `${locale}/cart`),
       // Keyed on the order, which is stable for as long as the attempt is: a
       // resumed attempt replays this exact request, and a superseded one was
       // retired and carries a fresh id.

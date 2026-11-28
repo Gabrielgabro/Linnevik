@@ -22,6 +22,8 @@ export default function LoginClient() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, locale }),
             });
+        } catch {
+            // Svaret är detsamma även vid nätverksfel; se nedan.
         } finally {
             // Samma neutrala bekräftelse oavsett vad anropet svarade eller om
             // det misslyckades i nätverket — se api/auth/magic-link/route.ts.

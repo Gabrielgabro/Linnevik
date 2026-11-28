@@ -20,11 +20,14 @@ type Props = {
     searchParams: Promise<{ session_id?: string }>;
 };
 
-export const metadata: Metadata = {
-    title: 'Tack för din beställning | Linnevik',
-    // Kvitton ska aldrig hamna i ett sökindex.
-    robots: { index: false, follow: false },
-};
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+    const t = getTranslations(normalizeLocale((await params).locale));
+    return {
+        title: `${t.checkout.complete.title.replace(/!$/, '')} | Linnevik`,
+        // Kvitton ska aldrig hamna i ett sökindex.
+        robots: { index: false, follow: false },
+    };
+}
 
 function formatAmount(minor: number, currency: string, locale: string) {
     return new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'sv-SE', {

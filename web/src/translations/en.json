@@ -801,7 +801,8 @@
         "DISCOUNT_CUSTOMER_LIMIT_REACHED": "You have already used that discount code.",
         "DISCOUNT_SIGN_IN_REQUIRED": "Sign in with your company account to use that discount code.",
         "CART_INVALID": "Your cart has changed. Check quantities and stock and try again."
-      }
+      },
+      "discountCode": "Discount code"
     }
   },
   "search": {

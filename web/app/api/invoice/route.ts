@@ -24,7 +24,7 @@ import { createPendingOrder, abandonPendingOrder, getOrderByCartVersion, Payment
 import { CartError, getOwnedCart, markOwnedCartCheckoutStarted, validateOwnedCartForCheckout } from '@/lib/cartDb';
 import { ownedCommerceEnabled } from '@/lib/commerceConfig';
 import { reopenCartFromCheckout } from '@/lib/checkoutAttempts';
-import { getSiteUrl } from '@/lib/site';
+import { urlOnSameHost } from '@/lib/site';
 import { getServerLanguage } from '@/lib/language';
 import { raiseAlert } from '@/lib/opsAlerts';
 import { InvoicePaymentConfigError, invoicePaymentDetails } from '@/lib/invoicePayment';
@@ -313,7 +313,7 @@ export async function POST(request: NextRequest) {
         const invoice = await issueInvoiceForOrder({ orderId: existing.id, buyer, dueDays: INVOICE_DUE_DAYS, actor: `webbkonto:${account.id}` });
         await sendInvoiceEmail(invoice);
         return NextResponse.json({
-          redirectUrl: getSiteUrl(`${await getServerLanguage()}/checkout/klar?session_id=${invoiceReference(invoice.number)}`),
+          redirectUrl: urlOnSameHost(request, `${await getServerLanguage()}/checkout/klar?session_id=${invoiceReference(invoice.number)}`),
           invoiceNumber: invoice.number,
           reused: true,
         });
@@ -377,7 +377,7 @@ export async function POST(request: NextRequest) {
     await markOwnedCartCheckoutStarted(ownedCart.id, ownedCart.version);
     await sendInvoiceEmail(invoice);
     return NextResponse.json({
-      redirectUrl: getSiteUrl(`${locale}/checkout/klar?session_id=${invoiceReference(invoice.number)}`),
+      redirectUrl: urlOnSameHost(request, `${locale}/checkout/klar?session_id=${invoiceReference(invoice.number)}`),
       invoiceNumber: invoice.number,
     });
   } catch (error) {

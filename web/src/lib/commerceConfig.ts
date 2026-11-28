@@ -1,4 +1,5 @@
-export const OWNED_CART_TTL_DAYS = 30;
+/** §5.1: korgen gäller i 7 dagar från senaste ändringen. */
+export const OWNED_CART_TTL_DAYS = 7;
 /**
  * Reserv när arkivet inte går att läsa. Var förr den enda "versionen" som
  * fanns: en literal som varje korg stämplades med oavsett hur reglerna sett

@@ -801,7 +801,8 @@
         "DISCOUNT_CUSTOMER_LIMIT_REACHED": "Du har redan använt den rabattkoden.",
         "DISCOUNT_SIGN_IN_REQUIRED": "Logga in med ditt företagskonto för att använda rabattkoden.",
         "CART_INVALID": "Korgen har ändrats. Kontrollera antal och lager och försök igen."
-      }
+      },
+      "discountCode": "Rabattkod"
     }
   },
   "search": {

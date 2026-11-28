@@ -23,6 +23,7 @@ export default function LiveSearch() {
     const [isLoading, setIsLoading] = useState(false);
     const [showSuggestions, setShowSuggestions] = useState(false);
     const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+    const searchRequestRef = useRef(0);
     const containerRef = useRef<HTMLDivElement>(null);
 
     // Stäng suggestions när man klickar utanför
@@ -55,8 +56,12 @@ export default function LiveSearch() {
                     q: query.trim(),
                     lang: language,
                 });
+                // Bara svaret på den senaste sökningen får visas. Ett långsamt
+                // äldre svar skrev förr över nyare förslag (plan.md, H15).
+                const request = ++searchRequestRef.current;
                 const response = await fetch(`/api/search?${params.toString()}`);
                 const data = await response.json();
+                if (request !== searchRequestRef.current) return;
                 setSuggestions(data.products || []);
                 setShowSuggestions(true);
             } catch (error) {
