@@ -8,3 +8,8 @@ outputs/
 email_signatures/
 # Lokala databasbackuper (personuppgifter, aldrig i repot)
 backups/
+# Lokala filer från macOS och JetBrains
+.DS_Store
+.idea/
+# Leverantörsunderlag, hålls lokalt som övriga affärsmappar
+sourcing/
