@@ -323,26 +323,41 @@ export default function VisitorAnalytics({ accent }: { accent: string }) {
   const [data, setData] = useState<AnalyticsSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  // Sant bara för hämtningar användaren själv bad om. En bakgrundshämtning får
-  // aldrig blanka sidan som står och läses.
-  const pending = useRef(false);
+  // Varje hämtning får ett nummer, och bara svaret på den senaste får skriva
+  // till sidan. Förr släpptes ett klick på en ny period helt om en
+  // bakgrundshämtning råkade pågå, och den hämtningen fyllde sedan sidan med
+  // den gamla periodens siffror medan den nya knappen stod markerad.
+  const latest = useRef(0);
+  const inFlight = useRef(0);
 
   const load = useCallback(
     async (nextRange: AnalyticsRange, silent: boolean) => {
-      if (pending.current) return;
-      pending.current = true;
+      // En bakgrundshämtning får vänta till nästa varv om något redan pågår,
+      // så att den aldrig tar över efter ett klick. Ett klick går alltid fram.
+      if (silent && inFlight.current > 0) return;
+      const id = ++latest.current;
+      inFlight.current += 1;
+      // En bakgrundshämtning får aldrig blanka sidan som står och läses.
       if (!silent) setLoading(true);
+      let summary: AnalyticsSummary | null = null;
       try {
         const response = await fetch(`/api/admin/analytics?range=${nextRange}`, { cache: 'no-store' });
-        if (!response.ok) throw new Error(String(response.status));
-        setData((await response.json()) as AnalyticsSummary);
-        setError(null);
+        if (response.ok) summary = (await response.json()) as AnalyticsSummary;
       } catch {
-        if (!silent) setError('Kunde inte hämta statistiken. Försök igen.');
+        summary = null;
       } finally {
-        pending.current = false;
-        setLoading(false);
+        inFlight.current -= 1;
       }
+      // Ett nyare anrop har gjorts sedan det här gick i väg: svaret hör till
+      // en period som inte längre visas.
+      if (id !== latest.current) return;
+      if (summary) {
+        setData(summary);
+        setError(null);
+      } else if (!silent) {
+        setError('Kunde inte hämta statistiken. Försök igen.');
+      }
+      setLoading(false);
     },
     []
   );
