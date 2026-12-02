@@ -28,8 +28,10 @@ import {
 type LineState = { variantId: number; quantity: string; ownPrice: string };
 type ShippingMode = 'rule' | 'manual' | 'none';
 
+// Bredden sätts där fältet används: med w-full här vann den över w-24 i
+// tabellen, och antal och pris krympte så att siffrorna inte syntes.
 const inputClass = clsx(
-  'w-full rounded-ctl border border-rule bg-surface px-3 py-2 text-[14px] text-ink outline-none transition-colors',
+  'rounded-ctl border border-rule bg-surface px-3 py-2 text-[14px] text-ink outline-none transition-colors',
   'placeholder:text-ink-3 focus:border-brand',
   'focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--adm-brand-text)_22%,transparent)]'
 );
@@ -123,7 +125,7 @@ function SearchPicker<T>({
           aria-activedescendant={items.length ? `${listId}-${current}` : undefined}
           autoComplete="off"
           spellCheck={false}
-          className={clsx(inputClass, 'pl-9')}
+          className={clsx(inputClass, 'w-full pl-9')}
         />
       </div>
       {items.length > 0 && (
@@ -403,7 +405,7 @@ export default function ManualInvoiceForm({
   }
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="grid gap-6">
         <Panel title="Kund" meta="Fakturan ställs ut på företaget">
           <div className="grid gap-4">
@@ -488,7 +490,7 @@ export default function ManualInvoiceForm({
                     value={email}
                     onChange={event => setEmail(event.target.value)}
                     placeholder="ekonomi@foretag.se"
-                    className={inputClass}
+                    className={clsx(inputClass, 'w-full')}
                   />
                   <datalist id="manual-invoice-emails">
                     {client.emails.map(option => (
@@ -548,8 +550,8 @@ export default function ManualInvoiceForm({
               <table className="w-full text-[13.5px]">
                 <thead>
                   <tr className="border-b border-rule text-left">
-                    {['Produkt', 'Antal', 'Katalogpris', 'Eget pris', 'Summa', ''].map(heading => (
-                      <th key={heading} className="px-4 py-2 font-mono text-[10.5px] font-normal uppercase tracking-[0.12em] text-ink-3">
+                    {['Produkt', 'Antal', 'Pris', 'Summa', ''].map(heading => (
+                      <th key={heading} className="px-3 py-2 first:pl-4 font-mono text-[10.5px] font-normal uppercase tracking-[0.12em] text-ink-3">
                         {heading}
                       </th>
                     ))}
@@ -565,7 +567,7 @@ export default function ManualInvoiceForm({
                     const priceBad = line.ownPrice.trim() !== '' && !(kronorToMinor(line.ownPrice) >= 0);
                     return (
                       <tr key={line.variantId} className="border-b border-rule last:border-0 align-top">
-                        <td className="min-w-[220px] px-4 py-3">
+                        <td className="min-w-[160px] py-3 pl-4 pr-3">
                           <div className="text-ink">{variant?.title ?? `Variant ${line.variantId}`}</div>
                           <div className="font-mono text-[11.5px] text-ink-3">
                             {variant?.sku}
@@ -585,7 +587,7 @@ export default function ManualInvoiceForm({
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-3">
                           <input
                             type="number"
                             min="1"
@@ -594,18 +596,10 @@ export default function ManualInvoiceForm({
                             onChange={event => updateLine(line.variantId, { quantity: event.target.value })}
                             aria-label="Antal"
                             aria-invalid={quantityBad}
-                            className={clsx(inputClass, 'w-24 tabular-nums', quantityBad && 'border-danger')}
+                            className={clsx(inputClass, 'w-24 min-w-24 tabular-nums', quantityBad && 'border-danger')}
                           />
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 tabular-nums text-ink-2">
-                          {priced ? formatMinor(priced.catalogUnitMinor, priced.currency) : '—'}
-                          {priced && priced.catalogUnitMinor < priced.listPriceMinor && (
-                            <div className="text-[11.5px] text-ink-3">
-                              lista {formatMinor(priced.listPriceMinor, priced.currency)}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-3">
                           <input
                             inputMode="decimal"
                             value={line.ownPrice}
@@ -613,10 +607,18 @@ export default function ManualInvoiceForm({
                             placeholder={priced ? String(priced.catalogUnitMinor / 100).replace('.', ',') : 'kr'}
                             aria-label="Eget styckpris i kronor exkl. moms"
                             aria-invalid={priceBad}
-                            className={clsx(inputClass, 'w-28 tabular-nums', priceBad && 'border-danger')}
+                            className={clsx(inputClass, 'w-28 min-w-28 tabular-nums', priceBad && 'border-danger')}
                           />
+                          {/* Katalogens pris står under fältet, så att det syns även när ett eget pris är ifyllt. */}
+                          {priced && (
+                            <div className="mt-1 whitespace-nowrap text-[11.5px] tabular-nums text-ink-3">
+                              katalog {formatMinor(priced.catalogUnitMinor, priced.currency)}
+                              {priced.catalogUnitMinor < priced.listPriceMinor &&
+                                ` · lista ${formatMinor(priced.listPriceMinor, priced.currency)}`}
+                            </div>
+                          )}
                         </td>
-                        <td className={clsx('whitespace-nowrap px-4 py-3 tabular-nums text-ink transition-opacity', quoting && 'opacity-50')}>
+                        <td className={clsx('whitespace-nowrap px-3 py-3 tabular-nums text-ink transition-opacity', quoting && 'opacity-50')}>
                           {priced ? formatMinor(priced.unitAmountMinor * priced.quantity, priced.currency) : '—'}
                         </td>
                         <td className="px-2 py-3">
@@ -682,19 +684,19 @@ export default function ManualInvoiceForm({
                   value={memo}
                   onChange={event => setMemo(event.target.value)}
                   placeholder="Tomt ger standardtexten: tack för beställningen, varorna är reserverade."
-                  className={clsx(inputClass, 'resize-y leading-[1.6]')}
+                  className={clsx(inputClass, 'w-full resize-y leading-[1.6]')}
                 />
               </label>
             </div>
             <label className="flex flex-col gap-1.5">
               <Label>Intern notering (syns inte för kunden)</Label>
-              <textarea rows={2} maxLength={2000} value={note} onChange={event => setNote(event.target.value)} className={clsx(inputClass, 'resize-y leading-[1.6]')} />
+              <textarea rows={2} maxLength={2000} value={note} onChange={event => setNote(event.target.value)} className={clsx(inputClass, 'w-full resize-y leading-[1.6]')} />
             </label>
           </div>
         </Panel>
       </div>
 
-      <div className="grid gap-4 lg:sticky lg:top-6">
+      <div className="grid gap-4 xl:sticky xl:top-6">
         <Panel
           title="Summa"
           meta={
@@ -760,7 +762,7 @@ export default function ManualInvoiceForm({
         )}
 
         <Button type="button" onClick={submit} disabled={submitting || unsent !== null || blockers.length > 0}>
-          {submitting ? 'Skapar fakturan…' : 'Skapa och skicka faktura'}
+          {unsent !== null ? 'Fakturan är skapad' : submitting ? 'Skapar fakturan…' : 'Skapa och skicka faktura'}
         </Button>
         {blockers.length > 0 && <p className="text-[12.5px] text-ink-3">{blockers[0]}</p>}
         <p className="text-[12px] leading-[1.6] text-ink-3">

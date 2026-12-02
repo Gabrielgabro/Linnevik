@@ -257,7 +257,7 @@ export async function renderInvoicePdf(invoice: InvoiceDocument): Promise<Uint8A
   w.y -= 22;
 
   // ── Rader ──
-  const col = { title: MARGIN, sku: 300, qty: 395, unit: 470, amount: RIGHT };
+  const col = { title: MARGIN, sku: 285, qty: 410, unit: 475, amount: RIGHT };
   const header = () => {
     w.text('Beskrivning', col.title, { size: 8, bold: true, color: INK_2 });
     w.text('Art.nr', col.sku, { size: 8, bold: true, color: INK_2 });
@@ -270,11 +270,18 @@ export async function renderInvoicePdf(invoice: InvoiceDocument): Promise<Uint8A
   };
   header();
   for (const line of invoice.lines) {
-    const titleLines = wrap(line.title, fonts.regular, 9, col.sku - col.title - 12);
+    // Raden heter "Produkt (SKU)". Art.nr står i en egen kolumn bredvid.
+    const title = line.sku && line.title.endsWith(` (${line.sku})`) ? line.title.slice(0, -line.sku.length - 3) : line.title;
+    const titleLines = wrap(title, fonts.regular, 9, col.sku - col.title - 12);
     if (w.ensure(titleLines.length * 11 + 6)) header();
     w.text(titleLines[0], col.title);
-    w.text(line.sku ?? '', col.sku, { color: INK_2 });
-    w.text(String(line.quantity), col.qty, { align: 'right' });
+    // Ett långt art.nr krymps så att det inte går ihop med antalet.
+    const quantity = String(line.quantity);
+    const skuRoom = col.qty - fonts.regular.widthOfTextAtSize(quantity, 9) - 8 - col.sku;
+    let skuSize = 9;
+    while (skuSize > 6 && fonts.regular.widthOfTextAtSize(line.sku ?? '', skuSize) > skuRoom) skuSize -= 0.5;
+    w.text(line.sku ?? '', col.sku, { color: INK_2, size: skuSize });
+    w.text(quantity, col.qty, { align: 'right' });
     w.text(money(sign * line.unitAmountMinor), col.unit, { align: 'right' });
     w.text(money(sign * line.amountMinor), col.amount, { align: 'right' });
     for (const extra of titleLines.slice(1)) {
