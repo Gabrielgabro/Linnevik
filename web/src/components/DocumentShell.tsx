@@ -1,23 +1,28 @@
-import { Libre_Baskerville, Inter } from "next/font/google";
+import localFont from "next/font/local";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import { CartProvider } from "@/contexts/CartContext";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
 import VisitLogger from "@/components/VisitLogger";
 
+// Typsnitten ligger i repot (src/fonts, OFL) i stället för att hämtas från
+// Google vid bygget. Hämtningen fällde bygget på Vercel 2026-12-02.
+
 // Serif font for headings - elegant and refined
-const libreBaskerville = Libre_Baskerville({
+const libreBaskerville = localFont({
     variable: "--font-heading",
-    subsets: ["latin"],
-    weight: ["400", "700"],
+    src: [
+        { path: "../fonts/libre-baskerville-latin-400-normal.woff2", weight: "400", style: "normal" },
+        { path: "../fonts/libre-baskerville-latin-700-normal.woff2", weight: "700", style: "normal" },
+    ],
     display: "swap",
 });
 
 // Sans-serif font for body text - clean and readable
-const inter = Inter({
+const inter = localFont({
     variable: "--font-body",
-    subsets: ["latin"],
-    weight: ["400", "500", "600", "700"],
+    src: "../fonts/inter-latin-wght-normal.woff2",
+    weight: "100 900",
     display: "swap",
 });
 
